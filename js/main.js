@@ -210,7 +210,7 @@ const intro = () => Cine.play([
 async function begin() {
   close(); if (!S.lesson) {
     if (!S.order?.lesson) { S.order = structuredClone(D.LESSON); } for (const id of Object.values(S.order.ids)) if (!taken(id)) S.stock[id] = Math.max(1, S.stock[id] || 0); save(); Sh.updateShelf(S.stock); hud();
-    if (!S.order.got.length && !S.order.bench.length) { P.who.lookAt = null; await intro(); cust = await Person.make('mentor'); cust.at(Sh.CUST.x, Sh.CUST.z, Math.PI); cust.lookAt = P.who; Pl.placeAt(1.2, 1.9, -1.9, 1.15); phase = 'talk'; control(true); toast('Yurish: W A S D. Sariq halqaga boring'); return; }
+    if (!S.order.got.length && !S.order.bench.length) { P.who.lookAt = null; await intro(); cust = await Person.make('mentor'); cust.at(Sh.CUST.x, Sh.CUST.z, Math.PI); cust.lookAt = P.who; Pl.placeAt(1.2, 1.9, -1.9, 1.15); phase = 'talk'; control(true); toast(matchMedia('(pointer: coarse)').matches ? 'Chap pastdagi joystik bilan sariq halqaga boring' : 'Yurish: W A S D. Sariq halqaga boring'); return; }
   }
   Pl.placeAt(0.4, -0.6, 0.6); control(true); next();
 }
