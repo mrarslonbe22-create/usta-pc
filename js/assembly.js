@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import * as W from './world.js';
 import * as B from './models.js';
 import * as Sh from './shop.js';
-import { GAMES, fpsOf } from './data.js';
+import { GAMES, fpsOf, TESTS, FAULTS } from './data.js';
 import { sfx } from './audio.js';
 
 export const STEPS = ['Ona plata', 'Protsessor', 'Termopasta', 'Kuler', 'Xotira', 'SSD', 'Quvvat bloki', 'Videokarta', 'Kabellar', 'Sinov'];
@@ -13,11 +13,13 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.
 
 let mode = null, pc = null, down = false, ui = null, errors = 0;
 let spins = [], glows = [], power = 0, spinV = 0;
+let fast = false; // elektr otvyortka
 let hints = true; // false = usta rejimi: soya, halqa va yozuvlarsiz
 
 function aim(e) {
-  const r = el.getBoundingClientRect();
-  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  // Barmoq detalni to'sib qo'ymasligi uchun sensorli ekranda detal barmoqdan biroz tepada yuradi
+  const r = el.getBoundingClientRect(), lift = e.pointerType === 'touch' && mode?.lift ? 58 : 0;
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - lift - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, W.camera);
 }
 // Nurning korpusga nisbatan y balandlikdagi nuqtasi
@@ -58,17 +60,17 @@ async function place(part, target, { from = tray(), rotate = false, seat = 0, ra
   const onKey = (e) => { if (rotate && e.code === 'KeyR') rot(); };
   let busy = false;
   addEventListener('keydown', onKey);
-  if (rotate) ui.buttons([{ t: 'Aylantirish (R)', fn: rot }]);
+  if (rotate) ui.buttons([{ t: W.coarse ? 'Aylantirish' : 'Aylantirish (R)', fn: rot }]);
   await new Promise((done) => {
     let drag = false; const off = new THREE.Vector3(), want = part.position.clone();
     const mid = () => part.position.clone().add(V([0, 0.25, 0]));
     mode = {
       hover: () => near(mid(), radius),
-      down() { if (busy || !near(mid(), radius)) return; const p = onPlane(T.y); if (!p) return; drag = true; off.copy(part.position).sub(p).setY(0); if (off.length() > 0.6) off.setLength(0.6); sfx.pick(); },
+      down() { if (busy || !near(mid(), radius)) return; const p = onPlane(T.y); if (!p) return; drag = this.lift = true; off.copy(part.position).sub(p).setY(0); if (off.length() > 0.6) off.setLength(0.6); sfx.pick(); },
       move() { if (!drag) return; const p = onPlane(T.y); if (p) { off.multiplyScalar(0.93); want.copy(p).add(off).setY(T.y + 0.45); want.x = THREE.MathUtils.clamp(want.x, -5, 5.5); want.z = THREE.MathUtils.clamp(want.z, -2.6, 3.7); } },
       tick(dt) { if (drag) part.position.lerp(want, Math.min(1, dt * 20)); },
       async up() {
-        if (!drag) return; drag = false; busy = true;
+        if (!drag) return; drag = this.lift = false; busy = true;
         const d = Math.hypot(want.x - T.x, want.z - T.z);
         if (d < 0.55 && rotate && turn !== 0) { mistake('Oltin uchburchaklar mos kelmadi. Avval protsessorni aylantiring!'); await W.moveTo(part, from, 0.4, W.ease.out, 0.4); busy = false; return; }
         if (d < 0.55) { await W.moveTo(part, T.clone().add(V([0, seat, 0])), 0.22, W.ease.in); sfx.place(); done(); return; }
@@ -114,8 +116,8 @@ async function screws(list, { ordered = false } = {}) {
         for (const s of S) if (s.k < 1) s.r.scale.setScalar(1 + Math.sin(t * 5) * 0.14);
         const to = cur ? cur.m.position.clone().add(V([0, 0.05, 0])) : home; drv.position.lerp(to, Math.min(1, dt * 14));
         if (!cur || drv.position.distanceTo(to) > 0.12) return;
-        cur.k = Math.min(1, cur.k + dt / 0.85); ang += dt * 13; drv.rotation.y = -ang; cur.m.rotation.y = -ang; cur.m.position.y = cur.p.y + 0.22 * (1 - cur.k);
-        if (Math.floor(ang / 1.1) !== Math.floor((ang - dt * 13) / 1.1)) sfx.ratchet();
+        cur.k = Math.min(1, cur.k + dt / (fast ? 0.34 : 0.85)); ang += dt * 13; drv.rotation.y = -ang; cur.m.rotation.y = -ang; cur.m.position.y = cur.p.y + 0.22 * (1 - cur.k);
+        if (Math.floor(ang / 1.1) !== Math.floor((ang - dt * 13) / 1.1)) fast ? sfx.drill() : sfx.ratchet();
         ui.meter(S.reduce((a, s) => a + s.k, 0) / S.length, 'Vintlar');
         if (cur.k >= 1) { sfx.tight(); pc.remove(cur.r); if (cur.lab) pc.remove(cur.lab); home = cur.m.position.clone().add(V([0, 0.7, 0])); cur = null; if (S.every((s) => s.k >= 1)) { mode = null; done(); } }
       },
@@ -140,7 +142,7 @@ async function paste() {
     };
     ui.buttons([{ t: 'Artib tashlash', fn: wipe }, { t: 'Tayyor', main: true, fn: finish }]); show();
     mode = {
-      hover: () => near(C, 0.4),
+      lift: true, hover: () => near(C, 0.4),
       down() { last = null; this.move(); }, up() { last = null; want.copy(home); },
       move() {
         const p = onPlane(B.LID_Y); if (!p) return; const inside = Math.abs(p.x - C.x) < half && Math.abs(p.z - C.z) < half;
@@ -165,8 +167,8 @@ function cableGeo(a, b, sag = 0.45) {
   const m1 = a.clone().lerp(b, 0.3), m2 = a.clone().lerp(b, 0.7), y = Math.max(a.y, b.y) + sag * 0.6; m1.y = y; m2.y = y;
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, m1, m2, b]), 28, 0.045, 8);
 }
-async function cables() {
-  const all = [{ id: 'atx', t: '24-pin', c: 0xe5b93c, n: 'Ona plata (24-pin)' }, { id: 'cpu', t: 'CPU', c: 0x4aa8e0, n: 'Protsessor (CPU)' }, { id: 'gpu', t: 'PCIe', c: 0xe0563a, n: 'Videokarta (PCIe)' }];
+async function cables(only) {
+  const all = [{ id: 'atx', t: '24-pin', c: 0xe5b93c, n: 'Ona plata (24-pin)' }, { id: 'cpu', t: 'CPU', c: 0x4aa8e0, n: 'Protsessor (CPU)' }, { id: 'gpu', t: 'PCIe', c: 0xe0563a, n: 'Videokarta (PCIe)' }].filter((c) => !only || only.includes(c.id));
   const ports = all.map((c) => { const p = V(B.PORT[c.id]), l = W.label(c.t, { size: 0.85 }); l.position.copy(p).add(V([0, 0.38, 0])); l.visible = hints; const r = marker(p, 0.17); pc.add(l); return { ...c, p, l, r }; });
   for (let i = 0; i < all.length; i++) {
     const c = ports[i], A = V(B.PORT.psu).add(V([0, 0, (i - 1) * 0.24])), start = A.clone().add(V([0.35, 0.65, 0.05]));
@@ -179,11 +181,11 @@ async function cables() {
       const back = () => { want = start.clone(); };
       mode = {
         hover: () => near(plug.position, 0.35),
-        down() { if (!busy && near(plug.position, 0.45)) { drag = true; sfx.pick(); } },
+        down() { if (!busy && near(plug.position, 0.45)) { drag = this.lift = true; sfx.pick(); } },
         move() { if (drag) { const p = onPlane(0.75); if (p) want.set(THREE.MathUtils.clamp(p.x, -3, 3), 0.85, THREE.MathUtils.clamp(p.z, -2.4, 2.6)); } },
         tick(dt, t) { ports.forEach((q) => q.r.scale.setScalar(1 + Math.sin(t * 5) * 0.12)); if (!busy && plug.position.distanceTo(want) > 0.004) { plug.position.lerp(want, Math.min(1, dt * 18)); draw(); } },
         async up() {
-          if (!drag) return; drag = false;
+          if (!drag) return; drag = this.lift = false;
           const n = ports.filter((q) => !q.used).map((q) => [ray.ray.distanceToPoint(pc.localToWorld(q.p.clone())), q]).sort((a, b) => a[0] - b[0])[0];
           if (n[0] > 0.45) return back();
           if (n[1] !== c) { mistake(`Bu port boshqa kabel uchun. ${c.t} yozuvini toping.`); return back(); }
@@ -246,7 +248,7 @@ function choose(done) {
 
 // opt: { hints, why, games }
 export async function assemble(b, api, opt) {
-  ui = api; errors = 0; hints = opt.hints; clearPC(); const t0 = performance.now(), R = { pq: 1 };
+  ui = api; errors = 0; hints = opt.hints; fast = !!opt.fast; clearPC(); const t0 = performance.now(), R = { pq: 1 };
   pc = new THREE.Group(); pc.position.set(0, W.BENCH_Y + 0.02, 0); W.scene.add(pc);
   const cs = B.buildCase(b.case); cs.position.y = 5; pc.add(cs);
   Sh.drawScreen(['Yig‘ish boshlandi', b.cpu.name, b.gpu.name, b.ram.name], 'BUYURTMA');
@@ -256,8 +258,12 @@ export async function assemble(b, api, opt) {
     const j = hints ? ORDER.find((x) => !done.has(x)) : await choose(done); if (!j || j === 'close') break;
     ui.step(done.size, NAMES[j]); ui.why(opt.why ? WHY[j] : ''); await JOB[j](b, R); done.add(j);
   }
-  ui.why(''); const pq = R.pq;
-  ui.step(9, 'Sinov'); W.benchView(0.4, 0.4, 9); ui.say('Yon oynani yopish uchun <b>bosib turing</b>.');
+  return endgame(b, R.pq, opt, t0);
+}
+
+// Oynani yopish, turg'izish, yoqish va sinov
+async function endgame(b, pq, opt, t0) {
+  ui.why(''); ui.step(9, 'Sinov'); W.benchView(0.4, 0.4, 9); ui.say('Yon oynani yopish uchun <b>bosib turing</b>.');
   const gl = B.buildGlass(); gl.position.set(4.6, 1.24, 0); pc.add(gl); await W.moveTo(gl, V([0, 1.5, 0]), 0.6);
   await press([0, 1.4, 0.4], 0.6, (k) => { gl.position.y = 1.5 - 0.27 * k; }, 1.6);
   pc.traverse((o) => { if (o.userData.spin) spins.push(o); if (o.isMesh && o.userData.glow != null) glows.push(o); });
@@ -276,6 +282,80 @@ export async function assemble(b, api, opt) {
   ui.boot?.(); let T = 0, sh = 0; const demo = (dt) => { T += dt; if ((sh += dt) < 0.05) return; sh = 0; const g = fps[Math.floor(T / 3.2) % fps.length], k = Math.min(1, T / 1.6); Sh.drawBench(T, g[0], Math.round(g[1] * k * (0.985 + Math.random() * 0.03)), Math.round(34 + (temp - 34) * k)); }; W.ticks.add(demo);
   await opt.show?.(); W.ticks.delete(demo);
   return { errors, temp, fps, secs: Math.round((performance.now() - t0) / 1000) };
+}
+
+// ---------- ta'mirlash ----------
+const put = (o, p, dy = 0) => { o.position.set(p[0], p[1] + dy, p[2]); pc.add(o); return o; };
+function wires() { // yig'ilgan kompyuterdagi tayyor kabellar
+  const w = {}; [['atx', 0xe5b93c], ['cpu', 0x4aa8e0], ['gpu', 0xe0563a]].forEach(([id, c], i) => { const a = V(B.PORT.psu).add(V([0, 0, (i - 1) * 0.24])), g = new THREE.Group(), t = new THREE.Mesh(cableGeo(a, V(B.PORT[id]), 0.3), W.M(c, { roughness: 0.6 })); t.castShadow = true; const p = B.buildPlug(c); p.position.copy(V(B.PORT[id])); g.add(t, p); pc.add(g); w[id] = g; }); return w;
+}
+function fullPC(b) {
+  pc = new THREE.Group(); pc.position.set(0, W.BENCH_Y + 0.02, 0); W.scene.add(pc); const P = B.P; pc.add(B.buildCase(b.case));
+  const o = { mobo: put(B.buildMobo(b.mobo), P.mobo), cpu: put(B.buildCPU(b.cpu), P.cpu), cooler: put(B.buildCooler(b.cooler), P.cooler), ram1: put(B.buildRAM(b.ram), P.ram1), ram2: put(B.buildRAM(b.ram), P.ram2), ssd: put(B.buildSSD(b.ssd), P.ssd), psu: put(B.buildPSU(b.psu), P.psu), gpu: put(B.buildGPU(b.gpu), P.gpu) };
+  o.cs = B.COOLER_SCREWS.map((p) => put(B.buildScrew(), p)); o.ss = [put(B.buildScrew(), [P.ssd[0] + 0.58, 0.3, P.ssd[2]])]; o.ps = [[-2.2, 1.1, 1.1], [-2.2, 1.1, 1.9]].map((p) => put(B.buildScrew(), p)); for (const p of B.MOBO_SCREWS) put(B.buildScrew(), p);
+  o.w = wires(); return o;
+}
+// Mijoz qo'lidagi va stoldagi tayyor kompyuter (metr o'lchamida, tik turgan)
+export function miniPC(b) { const keep = pc; const o = fullPC(b), g = pc; pc = keep; void o; g.removeFromParent(); const gl = B.buildGlass(); gl.position.y = 1.23; g.add(gl); g.rotation.x = Math.PI / 2; g.scale.setScalar(1 / W.F); return g; }
+
+const DUST = [[-0.8, 1.02, -0.95, 0.42], [2.26, 1.12, -1.32, 0.3], [2.26, 1.12, 0, 0.3], [2.26, 1.12, 1.32, 0.3], [-0.75, 1.16, 0.42, 0.8], [-1.5, 1.08, 1.5, 0.6]];
+function addDust(n) {
+  const geo = new THREE.IcosahedronGeometry(0.07, 1), mat = W.M(0x9b958a, { roughness: 1, metalness: 0 }), L = [];
+  for (let i = 0; i < n; i++) { const d = DUST[i % DUST.length], m = new THREE.Mesh(geo, mat); m.position.set(d[0] + rnd(-1, 1) * d[3] * (i % 6 === 4 || i % 6 === 5 ? 1 : 0.7), d[1] + rnd(0, 0.03), d[2] + rnd(-1, 1) * Math.min(0.4, d[3])); m.scale.set(rnd(0.7, 1.6), rnd(0.3, 0.6), rnd(0.7, 1.6)); m.castShadow = true; pc.add(m); L.push(m); } return L;
+}
+// Changni havo bilan puflash: bosib turib surish
+function blowDust(list) {
+  const gun = new THREE.Group(); gun.add(W.cyl(0.03, 0.05, 0.6, W.metal(0xc9ced3, 0.25), 0, 0.3, 0, 12), W.cyl(0.14, 0.14, 0.7, W.M(0x2f8f84, { roughness: 0.4 }), 0, 0.9, 0, 16)); gun.children.forEach((c) => { c.position.applyAxisAngle(V([0, 0, 1]), -0.6); c.rotation.z = -0.6; }); pc.add(gun); gun.position.set(3.2, 1.6, 0);
+  const all = list.length, want = gun.position.clone(), fly = []; let snd = 0;
+  return new Promise((done) => {
+    ui.meter(0, 'Tozalandi');
+    mode = {
+      lift: true, hover: () => true, down() { this.move(); }, up() {},
+      move() { const p = onPlane(1.1); if (p) want.set(THREE.MathUtils.clamp(p.x, -3, 3.4), 1.3, THREE.MathUtils.clamp(p.z, -2.6, 2.8)); },
+      tick(dt) {
+        gun.position.lerp(want, Math.min(1, dt * 16)); for (const f of fly) { f.m.position.addScaledVector(f.v, dt); f.v.y -= dt * 5; f.m.rotation.x += dt * 9; } if (!down) return;
+        if ((snd -= dt) < 0) { snd = 0.17; sfx.blow(); }
+        for (let i = list.length - 1; i >= 0; i--) { const m = list[i], d = Math.hypot(m.position.x - gun.position.x, m.position.z - gun.position.z); if (d < 0.42) { list.splice(i, 1); const f = { m, v: V([(m.position.x - gun.position.x) * 5 + rnd(-1, 1), rnd(2, 4), (m.position.z - gun.position.z) * 5 + rnd(-1, 1)]) }; fly.push(f); setTimeout(() => { m.removeFromParent(); }, 900); } }
+        const k = 1 - list.length / all; ui.meter(k, 'Tozalandi', k > 0.9 ? 'good' : ''); if (!list.length) { mode = null; ui.meter(null); sfx.snap(); setTimeout(() => pc?.remove(gun), 400); done(); }
+      },
+    };
+  });
+}
+// Eski detalni chiqarib olish
+async function pull(obj, at, extra = []) { const y = obj.position.y; await press(at, 0.9, (k) => { obj.position.y = y + 0.3 * k; }, 0.9); extra.forEach((x) => x.removeFromParent()); await W.moveTo(obj, V([5.5, 3, -2]), 0.6, W.ease.in, 0.8); obj.removeFromParent(); }
+
+const SPOT = { psu: [-1.55, 1.1, 1.5], gpu: [-0.75, 1.15, 0.42], ssd: [-0.75, 0.4, -0.2], cooler: [-0.8, 1, -0.95], ram: [0.34, 0.75, -0.95], dust: [2.2, 1.1, 0] };
+// Tashxis: detallarni tekshirib, nosozini topish
+function inspect(fault) {
+  const OFF = { psu: [0, 0.1], gpu: [0.95, 0.1], ssd: [-1.15, 0.05], cooler: [-0.35, -0.35], ram: [0.5, -0.35], dust: [0, -0.3] }, seen = new Set(), tags = Object.entries(SPOT).map(([id, p]) => { const r = marker(V(p), 0.2, true), l = W.label(TESTS[id].n, { size: 0.86 }); l.position.copy(V(p)).add(V([OFF[id][0], 0.35, OFF[id][1]])); l.visible = hints; pc.add(l); return { id, p: V(p), r, l }; });
+  return new Promise((done) => {
+    const pick = () => tags.map((g) => [ray.ray.distanceToPoint(pc.localToWorld(g.p.clone())), g]).sort((a, b) => a[0] - b[0])[0];
+    mode = {
+      hover: () => pick()[0] < 0.4, tick(dt, t) { for (const g of tags) g.r.scale.setScalar(1 + Math.sin(t * 5) * 0.12); },
+      down() {
+        const [d, g] = pick(); if (d > 0.5) return; const bad = g.id === fault; seen.add(g.id); sfx.meter(!bad); tags.forEach((x) => x.r.material.color.set(x === g ? 0x7df5dc : seen.has(x.id) ? 0x9aa5a3 : 0xffb347));
+        ui.say(`<b>${TESTS[g.id].n}.</b> ${TESTS[g.id].r[bad ? 1 : 0]}`);
+        ui.buttons([{ t: 'Nosozlik shu yerda', main: true, fn: () => { if (!bad) return mistake(`${TESTS[g.id].n} soz ekan, boshqasini tekshiring`); mode = null; ui.buttons([]); tags.forEach((x) => { pc.remove(x.r, x.l); }); sfx.snap(); done(); } }]);
+      },
+    };
+  });
+}
+// opt.stage: 'diag' (tashxis) yoki 'fix' (yangi detal bilan tuzatish)
+export async function repair(b, fault, api, opt) {
+  ui = api; errors = 0; hints = opt.hints; fast = !!opt.fast; clearPC(); const t0 = performance.now(), P = B.P, o = fullPC(b), dust = fault === 'dust' ? addDust(66) : [];
+  if (fault === 'ram') { o.ram1.position.y += 0.15; o.ram1.rotation.x = 0.05; } W.benchView(0.2, 0.3, 9, 0.01); ui.why('');
+  if (opt.stage === 'diag') {
+    Sh.drawScreen(['Kompyuter tashxisda', 'Detallarni tekshiring'], 'TA’MIRLASH', '#ffb072'); ui.step(1, 'Tashxis'); ui.say(`${FAULTS[fault].q}<br>Detallarni <b>bosib tekshiring</b> va nosozini toping.`); await inspect(fault);
+    if (FAULTS[fault].part) { ui.say(`<b>${FAULTS[fault].n}.</b> Yangisini ombordan olib keling.`); await W.wait(1.8); return { errors, need: true }; }
+  }
+  ui.step(5, 'Tuzatish'); let pq = 1;
+  if (fault === 'ram') { W.benchView(0.4, -0.7, 5); ui.say('Ko‘tarilib qolgan plankani “chiq” etguncha <b>bosib turing</b>.'); const y = o.ram1.position.y; await press([P.ram1[0], y + 0.4, P.ram1[2]], 0.8, (k) => { o.ram1.position.y = y - 0.15 * k; o.ram1.rotation.x = 0.05 * (1 - k); }); }
+  if (fault === 'dust') { W.benchView(0.3, 0.1, 8); ui.say('Bosib turib, <b>havo purkagichni</b> chang ustidan yurgizing.'); await blowDust(dust); }
+  if (fault === 'psu') { W.benchView(-0.6, 0.8, 6.4); ui.say('Kuygan blokni chiqarish uchun <b>bosib turing</b>.'); await pull(o.psu, [P.psu[0], 1.1, P.psu[2]], [...o.ps, ...Object.values(o.w)]); await JOB.psu(b); W.benchView(-0.2, 0.1, 6.6); await cables(); }
+  if (fault === 'gpu') { W.benchView(-0.4, 0.4, 6.2); ui.say('Eski videokartani slotdan chiqarish uchun <b>bosib turing</b>.'); await pull(o.gpu, [P.gpu[0], 1.15, P.gpu[2]], [o.w.gpu]); await JOB.gpu(b); W.benchView(-0.2, 0.1, 6.6); await cables(['gpu']); }
+  if (fault === 'ssd') { W.benchView(-0.4, 0.3, 6.4); ui.say('Disk videokarta ostida. Avval kartani olish uchun <b>bosib turing</b>.'); await pull(o.gpu, [P.gpu[0], 1.15, P.gpu[2]], [o.w.gpu]); W.benchView(-0.5, 0, 4.4); ui.say('Endi eski SSD ni chiqarish uchun <b>bosib turing</b>.'); await pull(o.ssd, [P.ssd[0], 0.35, P.ssd[2]], o.ss); await JOB.ssd(b); await JOB.gpu(b); W.benchView(-0.2, 0.1, 6.6); await cables(['gpu']); }
+  if (fault === 'cooler') { W.benchView(-0.5, -0.6, 5.4); ui.say('Pasta qotib qolgan. Kulerni ko‘tarish uchun <b>bosib turing</b>.'); await pull(o.cooler, [P.cooler[0], 1.05, P.cooler[2]], o.cs); const R = {}; await JOB.paste(b, R); pq = R.pq; await JOB.cooler(b); }
+  return endgame(b, pq, opt, t0);
 }
 
 // Sinov uchun (faqat localhost): maqsadlarning ekrandagi joyi

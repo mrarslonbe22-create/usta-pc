@@ -12,9 +12,16 @@ Kompyuter do'koni haqidagi 3D o'yin. Mijozdan oldindan to'lov olasiz, detallarni
 - Yig'ishda detalni sudrang, vint ustida bosib turing
 - Telefonda: chap pastdagi joystik va o'ngdagi tugma
 
+## Nimalar bor
+
+- CS2, GTA 5 va boshqa o'yinlar uchun yig'ish, 10% ustama, oldindan to'lov
+- Ta'mirlash: 6 xil nosozlikni tekshirib topish va tuzatish
+- Do'konni yaxshilash, 14 ta yutuq, kun va tun
+- Telefonga o'rnatish va bir marta ochilgandan keyin internetsiz o'ynash
+
 ## O'zgartirish
 
-Detallar, narxlar, 10% ustama va mijozlar `js/data.js` faylida.
+Detallar, narxlar, 10% ustama, mijozlar va do'kon aloqasi (`SHOP`) `js/data.js` faylida. `assets/` yoki `vendor/` o'zgarsa, `sw.js` dagi `NOM` ni ham yangilang.
 
 ## Kompyuterda ishga tushirish
 

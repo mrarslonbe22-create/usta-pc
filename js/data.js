@@ -115,7 +115,7 @@ const KINDS = [
   { lv: 8, t: 'Cyberpunk va GTA 5', q: 'Cyberpunk 2077 va GTA 5, ikkisi ham maksimal sozlamada yursin.', need: { play: { cyber: 110, gta: 150 }, ram: 32, ssd: 2000 } },
   { lv: 9, t: 'Orzudagi kompyuter', q: 'Yillab pul yig‘dim. Eng zo‘rini o‘z ko‘zim bilan ko‘rmoqchiman!', need: { cpu: 5, play: { cyber: 150, cs2: 400 }, ram: 64, ssd: 2000, rgb: true } },
 ];
-export const UNLOCK = { 2: 'CS2 va Dota 2 o‘yinchilari keladi', 3: 'GTA 5 buyurtmalari ochildi', 4: 'PUBG va Valorant buyurtmalari ochildi', 5: 'Red Dead 2 va dizaynerlar keladi', 6: 'RGB strim kompyuterlari ochildi', 7: 'Video montaj buyurtmalari ochildi', 8: 'Cyberpunk 2077 buyurtmalari ochildi', 9: 'Orzudagi kompyuter buyurtmasi ochildi', 10: 'Usta rejimi: endi yo‘l-yo‘riqsiz, o‘zingiz terasiz!' };
+export const UNLOCK = { 2: 'CS2 va Dota 2 o‘yinchilari keladi', 3: 'GTA 5 va ta’mirlash buyurtmalari ochildi', 4: 'PUBG va Valorant buyurtmalari ochildi', 5: 'Red Dead 2 va dizaynerlar keladi', 6: 'RGB strim kompyuterlari ochildi', 7: 'Video montaj buyurtmalari ochildi', 8: 'Cyberpunk 2077 buyurtmalari ochildi', 9: 'Orzudagi kompyuter buyurtmasi ochildi', 10: 'Usta rejimi: endi yo‘l-yo‘riqsiz, o‘zingiz terasiz!' };
 const PEOPLE = [{ n: 'Jasur', m: 'm1' }, { n: 'Dilnoza', m: 'f1' }, { n: 'Sardor', m: 'm2' }, { n: 'Madina', m: 'f2' }, { n: 'Bekzod', m: 'm3' }, { n: 'Shahzoda', m: 'f3' }, { n: 'Otabek', m: 'm1' }, { n: 'Malika', m: 'f1' }, { n: 'Aziz', m: 'm2' }, { n: 'Nilufar', m: 'f2' }];
 
 // ---------- daraja ----------
@@ -175,6 +175,61 @@ export function makeCustomer(met, lv, lastT) {
   return { ...PEOPLE[met % PEOPLE.length], title: kind.t, quote: kind.q, need: kind.need, budget: Math.ceil((withMarkup(cost(cheapest(kind.need))) * slack) / 10) * 10 };
 }
 export const LESSON = { c: { n: 'Usta Anvar', m: 'mentor', title: 'O‘quv kompyuteri', quote: '', need: { cpu: 2, gpu: 2, ram: 16, ssd: 1000 }, budget: 0 }, ids: { cpu: 'i5', mobo: 'b760', cooler: 'c2', paste: 'p1', ram: 'd5-16', ssd: 's10', gpu: 'g2', psu: 'w450', case: 'k1' }, lesson: true, paid: true, total: 0, got: [], bench: [] };
+
+// ---------- ta'mirlash ----------
+// part: almashtiriladigan detal (bo'lmasa, shu joyning o'zida tuzatiladi)
+export const FAULTS = {
+  psu: { q: 'Kompyuterim umuman yoqilmay qoldi. Tugmasini bossam, hech narsa bo‘lmaydi.', part: 'psu', n: 'Quvvat bloki kuygan' },
+  gpu: { q: 'Ekranda rangli chiziqlar chiqadi, o‘yin esa birdan o‘chib qoladi.', part: 'gpu', n: 'Videokarta xotirasi buzilgan' },
+  ssd: { q: 'Yoqilyapti, lekin Windows ochilmaydi. “Disk topilmadi” deb yozadi.', part: 'ssd', n: 'SSD disk ishdan chiqqan' },
+  cooler: { q: 'O‘yin boshlanishi bilan 95 darajaga chiqib, o‘chib qolyapti.', part: 'paste', n: 'Termopasta qurib qolgan' },
+  ram: { q: 'Yoqsam, uch marta “bip” qiladi, ekran esa qora turadi.', part: null, n: 'Xotira slotdan chiqib qolgan' },
+  dust: { q: 'Juda qattiq shovqin qiladi, ikki yildan beri ochib ko‘rmaganman.', part: null, n: 'Ichi changga to‘lib qolgan' },
+};
+// Tekshiruv natijalari: [soz, nosoz]
+export const TESTS = {
+  psu: { n: 'Quvvat bloki', r: ['12V chizig‘i: 12.1 V (norma 11.4–12.6)', '12V chizig‘i: 2.7 V (norma 11.4–12.6)'] },
+  gpu: { n: 'Videokarta', r: ['Xotira sinovi: 0 ta xato', 'Xotira sinovi: 1 284 ta xato'] },
+  ssd: { n: 'SSD disk', r: ['Disk sog‘lig‘i: 97%', 'Disk sog‘lig‘i: 0%, o‘qib bo‘lmadi'] },
+  cooler: { n: 'Kuler va pasta', r: ['Pasta yumshoq, harorat 54 °C', 'Pasta qotib qolgan, harorat 97 °C'] },
+  ram: { n: 'Xotira', r: ['Plankalar slotda mahkam turibdi', 'Bitta planka slotdan ko‘tarilib qolgan'] },
+  dust: { n: 'Shamollatish', r: ['Panjaralar toza, havo erkin o‘tyapti', 'Panjaralar chang bilan yopilgan, havo o‘tmayapti'] },
+};
+export function makeRepair(met, lv, last) {
+  const fs = Object.keys(FAULTS).filter((f) => f !== last), fault = fs[Math.floor(Math.random() * fs.length)], kinds = KINDS.filter((k) => k.lv <= Math.max(3, lv)), kind = kinds[Math.floor(Math.random() * kinds.length)], b = cheapest(kind.need), cfg = {};
+  for (const c of CATS) cfg[c.id] = b[c.id].id;
+  return { repair: true, fault, cfg, ids: {}, fee: 35 + Math.min(6, Math.max(0, lv - 3)) * 5, c: { ...PEOPLE[met % PEOPLE.length], title: 'Ta’mirlash', quote: FAULTS[fault].q, need: kind.need, budget: 0 }, paid: false, diag: false, err: 0, total: 0, got: [], bench: [] };
+}
+
+// ---------- do'konni yaxshilash ----------
+export const UPG = [
+  { id: 'cart', n: 'Aravacha', d: 'Ombordan bir yo‘la 9 ta quti olib kelasiz', p: 350 },
+  { id: 'driver', n: 'Elektr otvyortka', d: 'Vintlar 2.5 barobar tez buraladi', p: 280 },
+  { id: 'express', n: 'Tezkor yetkazish', d: 'Furgon 2 barobar tez keladi', p: 200 },
+  { id: 'coffee', n: 'Qahva burchagi', d: 'Mijoz kayfiyati ko‘tariladi, choychaqa 2 barobar', p: 320 },
+  { id: 'rgb', n: 'RGB yoritish', d: 'Javon va vitrina tepasida rangli chiroq', p: 150 },
+];
+export const WALLS = [{ id: 'yashil', n: 'Zumrad', c: 0x2f6765, p: 0 }, { id: 'kok', n: 'Ko‘k', c: 0x2c4f7c, p: 60 }, { id: 'gisht', n: 'G‘isht', c: 0x7c3f36, p: 60 }, { id: 'binafsha', n: 'Binafsha', c: 0x57457f, p: 60 }, { id: 'grafit', n: 'Grafit', c: 0x3b4146, p: 60 }];
+
+// ---------- yutuqlar ---------- e: tugagan ish natijasi (bo'lmasligi ham mumkin)
+export const ACH_PRIZE = 20;
+export const ACH = [
+  { id: 'first', n: 'Birinchi mijoz', d: 'Bitta buyurtmani topshiring', t: (S) => S.served >= 1 },
+  { id: 'clean', n: 'Toza ish', d: 'Bitta ishni xatosiz tugating', t: (S, e) => e?.stars === 5 },
+  { id: 'streak', n: 'Uchtadan uch', d: 'Ketma-ket 3 ta 5 yulduz oling', t: (S) => S.stars.length > 2 && S.stars.slice(-3).every((x) => x === 5) },
+  { id: 'fast', n: 'Chaqqon qo‘llar', d: 'Kompyuterni 2.5 daqiqadan tez yig‘ing', t: (S, e) => !!e && !e.repair && e.secs < 150 },
+  { id: 'cool', n: 'Muzdek', d: 'Sinovda 52 °C dan oshmasin', t: (S, e) => !!e && e.temp <= 52 },
+  { id: 'cs2', n: 'CS2 ustasi', d: 'CS2 uchun kompyuter yig‘ing', t: (S, e) => !!e?.play?.cs2 },
+  { id: 'gta', n: 'GTA 5 ustasi', d: 'GTA 5 uchun kompyuter yig‘ing', t: (S, e) => !!e?.play?.gta },
+  { id: 'rgb', n: 'Yorqin ish', d: 'RGB korpusli kompyuter yig‘ing', t: (S, e) => !!e?.rgb },
+  { id: 'fix1', n: 'Tashxischi', d: 'Bitta kompyuterni tuzating', t: (S) => S.repairs >= 1 },
+  { id: 'fix5', n: 'Kompyuter shifokori', d: '5 ta kompyuterni tuzating', t: (S) => S.repairs >= 5 },
+  { id: 'ten', n: 'Ishonchli do‘kon', d: '10 ta buyurtmani topshiring', t: (S) => S.served >= 10 },
+  { id: 'rich', n: 'Yaxshi savdo', d: '$1 000 sof foyda qiling', t: (S) => S.profit >= 1000 },
+  { id: 'lv10', n: 'Haqiqiy usta', d: '10-darajaga yeting', t: (S) => S.lv >= 10 },
+  { id: 'shop', n: 'Zamonaviy do‘kon', d: 'Barcha jihozlarni oling', t: (S) => UPG.every((u) => S.upg.includes(u.id)) },
+];
+export const SITE = 'https://mrarslonbe22-create.github.io/usta-pc/';
 
 // Ombor kompyuteridagi ma'lumotlar
 export const ABOUT = {

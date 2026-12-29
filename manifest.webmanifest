@@ -1,0 +1,19 @@
+{
+  "name": "Usta PC: kompyuter do‘koni",
+  "short_name": "Usta PC",
+  "description": "Kompyuter do‘koni 3D o‘yini",
+  "lang": "uz",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#16282b",
+  "theme_color": "#12282b",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

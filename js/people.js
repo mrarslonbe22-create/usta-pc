@@ -19,7 +19,7 @@ export async function loadBase(onP) { let n = 0; const p = (x) => x.then((v) => 
 
 const v1 = W.V(0, 0, 0), v2 = W.V(0, 0, 0), v3 = W.V(0, 0, 0), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
 export class Person {
-  static async make(id) { const g = await loadModel(id); return new Person(g.scene, id); }
+  static async make(id) { let g; try { g = await loadModel(id); } catch { delete cache[id]; id = 'mentor'; g = await loadModel(id); } return new Person(g.scene, id); } // internet uzilsa, yuklangan model ishlatiladi
   constructor(root, id) { // har bir model sahnada bitta nusxada ishlatiladi
     this.id = id; this.g = new THREE.Group(); this.root = root; root.scale.setScalar(0.01); this.g.add(root); this.b = {};
     root.traverse((o) => { if (o.isBone) this.b[o.name.replace('Bip01_', '')] = o; if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; } });

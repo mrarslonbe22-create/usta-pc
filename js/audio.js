@@ -1,6 +1,9 @@
 // Barcha tovushlar kodda sintez qilinadi (tashqi fayl yo'q).
 let ctx, master, music, sfxBus, noiseBuf, fan, musicTimer;
-let muted = false;
+let muted = false, musicOn = true, vib = true;
+export const setMusic = (o) => { musicOn = o; if (music) music.gain.setTargetAtTime(o ? 0.16 : 0, ctx.currentTime, 0.2); };
+export const setVib = (o) => { vib = o; };
+const buzz = (p) => { if (vib) try { navigator.vibrate?.(p); } catch { /* qo'llanmaydi */ } };
 
 export function unlock() {
   if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
@@ -11,7 +14,7 @@ export function unlock() {
   const comp = ctx.createDynamicsCompressor();
   master.connect(comp); comp.connect(ctx.destination);
   sfxBus = ctx.createGain(); sfxBus.connect(master);
-  music = ctx.createGain(); music.gain.value = 0.16; music.connect(master);
+  music = ctx.createGain(); music.gain.value = musicOn ? 0.16 : 0; music.connect(master);
   // Xona aks-sadosi
   const len = ctx.sampleRate * 0.5, ir = ctx.createBuffer(2, len, ctx.sampleRate);
   for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 4); }
@@ -43,12 +46,15 @@ function noise(dur, { f = 2000, q = 1, vol = 0.2, type = 'bandpass', to = f, at 
 export const sfx = {
   tap() { tone(620, 0.05, { type: 'triangle', vol: 0.08, to: 480 }); },
   pick() { noise(0.09, { f: 1400, to: 2600, vol: 0.1 }); tone(300, 0.07, { vol: 0.08, to: 420 }); },
-  place() { tone(150, 0.16, { vol: 0.4, to: 70 }); noise(0.05, { f: 2600, q: 2, vol: 0.22 }); noise(0.03, { f: 5200, q: 3, vol: 0.12, at: 0.04 }); },
-  snap() { noise(0.025, { f: 4200, q: 4, vol: 0.5 }); tone(950, 0.04, { type: 'square', vol: 0.07, to: 500 }); noise(0.03, { f: 2300, q: 4, vol: 0.45, at: 0.06 }); tone(190, 0.1, { vol: 0.3, to: 90, at: 0.06 }); },
+  place() { buzz(10); tone(150, 0.16, { vol: 0.4, to: 70 }); noise(0.05, { f: 2600, q: 2, vol: 0.22 }); noise(0.03, { f: 5200, q: 3, vol: 0.12, at: 0.04 }); },
+  snap() { buzz(22); noise(0.025, { f: 4200, q: 4, vol: 0.5 }); tone(950, 0.04, { type: 'square', vol: 0.07, to: 500 }); noise(0.03, { f: 2300, q: 4, vol: 0.45, at: 0.06 }); tone(190, 0.1, { vol: 0.3, to: 90, at: 0.06 }); },
   ratchet() { noise(0.02, { f: 3300 + Math.random() * 500, q: 6, vol: 0.28 }); tone(120, 0.03, { type: 'sawtooth', vol: 0.05 }); },
-  tight() { noise(0.07, { f: 1500, q: 5, vol: 0.4 }); tone(230, 0.12, { type: 'triangle', vol: 0.22, to: 120 }); },
+  tight() { buzz(14); noise(0.07, { f: 1500, q: 5, vol: 0.4 }); tone(230, 0.12, { type: 'triangle', vol: 0.22, to: 120 }); },
   squish() { noise(0.12, { f: 500 + Math.random() * 300, to: 260, q: 3, vol: 0.13 }); },
-  error() { tone(210, 0.16, { type: 'square', vol: 0.08, to: 150 }); tone(150, 0.22, { type: 'square', vol: 0.08, to: 100, at: 0.13 }); },
+  error() { buzz([35, 45, 35]); tone(210, 0.16, { type: 'square', vol: 0.08, to: 150 }); tone(150, 0.22, { type: 'square', vol: 0.08, to: 100, at: 0.13 }); },
+  drill() { noise(0.09, { f: 1250, q: 7, vol: 0.12 }); tone(168, 0.1, { type: 'sawtooth', vol: 0.05, to: 176 }); },
+  blow() { noise(0.2, { f: 2600, to: 1500, q: 0.7, vol: 0.16 }); },
+  meter(ok) { tone(ok ? 1320 : 520, 0.1, { vol: 0.1 }); tone(ok ? 1760 : 390, 0.16, { vol: 0.1, at: 0.1 }); },
   cash() { noise(0.05, { f: 5000, q: 2, vol: 0.2 }); [1319, 1760, 2637].forEach((f, i) => tone(f, 0.5, { vol: 0.1, at: 0.06 + i * 0.07 })); },
   truck() { tone(330, 0.22, { type: 'sawtooth', vol: 0.05 }); tone(415, 0.22, { type: 'sawtooth', vol: 0.05 }); tone(330, 0.35, { type: 'sawtooth', vol: 0.05, at: 0.3 }); tone(415, 0.35, { type: 'sawtooth', vol: 0.05, at: 0.3 }); },
   thud() { tone(95, 0.3, { vol: 0.6, to: 38 }); noise(0.16, { f: 420, to: 150, vol: 0.4, type: 'lowpass' }); },
