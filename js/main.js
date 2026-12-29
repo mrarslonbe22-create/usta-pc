@@ -1,0 +1,224 @@
+// O'yin oqimi: dars, mijozlar, ombor, yig'ish, darajalar, kino sahnalar.
+import * as THREE from 'three';
+import * as W from './world.js';
+import * as Sh from './shop.js';
+import * as A from './assembly.js';
+import * as Pl from './player.js';
+import * as Cine from './cine.js';
+import { Person, loadBase } from './people.js';
+import { sfx, unlock, setMuted } from './audio.js';
+import * as D from './data.js';
+
+const $ = (id) => document.getElementById(id), KEY = 'usta-pc-2', OLD = 'usta-pc-1', { V } = W, P = Pl.P;
+const usd = (n) => '$' + Math.round(n).toString().replace(/\B(?=(\d{3})+$)/g, ' ');
+const fresh = () => ({ cash: D.START_CASH, profit: 0, served: 0, met: 0, stars: [], stock: { ...D.START_STOCK }, pending: [], arrived: [], order: null, muted: false, lv: 1, xp: 0, lesson: false, log: [], last: '' });
+let S = fresh(), phase = 'load', cust = null, open = 'cpu', hands = [], CAP = 5;
+const free = () => S.lv >= D.FREE_LV;
+
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* saqlash o'chirilgan */ } }
+window.claude?.hot?.snapshot?.(() => S);
+const allParts = D.CATS.flatMap((c) => D.PARTS[c.id].map((p) => ({ ...p, cat: c.id }))), byId = (id) => allParts.find((p) => p.id === id);
+const orderIds = () => (S.order ? Object.values(S.order.ids) : []), taken = (id) => S.order.got.includes(id) || S.order.bench.includes(id);
+const left = () => (S.order?.paid ? orderIds().filter((id) => !taken(id)) : []);
+const missing = () => left().filter((id) => !(S.stock[id] > 0) && !S.pending.includes(id) && !S.arrived.includes(id));
+const sum = (ids) => ids.reduce((s, id) => s + byId(id).price, 0), locked = () => sum(missing());
+const title = () => (S.lv >= 15 ? 'Afsona' : S.lv >= 10 ? 'Usta' : S.lv >= 5 ? 'Yordamchi usta' : 'Shogird');
+
+function hud() {
+  $('cash').textContent = usd(S.cash); $('profit').textContent = usd(S.profit); $('served').textContent = S.served;
+  $('rate').textContent = S.stars.length ? (S.stars.reduce((a, b) => a + b, 0) / S.stars.length).toFixed(1) + ' ★' : '— ★';
+  $('lv').textContent = `${S.lv}-daraja`; $('rank').textContent = title(); $('xp').style.transform = `scaleX(${Math.min(1, S.xp / D.xpNeed(S.lv))})`;
+  $('mute').textContent = S.muted ? 'Ovoz: o‘chiq' : 'Ovoz: yoniq'; $('mute').setAttribute('aria-pressed', !S.muted); Sh.drawShop(S);
+}
+let tt; function toast(t, bad) { const e = $('toast'); e.textContent = t; e.className = 'show' + (bad ? ' bad' : ''); clearTimeout(tt); tt = setTimeout(() => (e.className = ''), 3000); }
+
+// ---------- vazifa ----------
+function quest() {
+  let t = '', p = null; const o = S.order;
+  if (phase === 'walkin') t = 'Mijoz kelyapti…'; else if (phase === 'talk') { t = o?.lesson ? 'Usta Anvar oldiga, kassaga boring' : `Kassaga borib ${o.c.n} bilan gaplashing`; p = Sh.SELL; } else if (phase === 'pc') { t = 'Ombor kompyuterini oching'; p = Sh.PCDESK; } else if (phase === 'gather') {
+    const l = left(), can = l.filter((id) => S.stock[id] > 0);
+    if (!l.length && !o.got.length) { t = 'Hamma detal stolda. Yig‘ishni boshlang'; p = Sh.BENCH; } else if (o.got.length >= CAP || (o.got.length && !can.length)) { t = 'Qutilarni ish stoliga olib boring'; p = Sh.BENCH; } else if (missing().length) { t = `${missing().length} ta detal tugagan. Kompyuterdan zakaz qiling`; p = Sh.PCDESK; } else if (S.arrived.length) { t = 'Kelgan qutilarni qabul qiling'; p = Sh.PARCEL; } else if (can.length) { const r = Sh.RACKS.find((q) => q.cats.some((c) => can.includes(o.ids[c.id]))); t = `Ombordan detallarni oling (${9 - l.length}/9)`; p = r.stand; } else t = 'Furgon yo‘lda, biroz kuting…';
+  }
+  $('quest').hidden = !t || !P.on; $('questt').textContent = t; Sh.beacon.visible = !!p && P.on && !free(); if (p) Sh.beacon.position.copy(p);
+  const td = $('todo'); td.hidden = !(phase === 'gather' && P.on); if (!td.hidden) td.innerHTML = `<h3>${o.c.n}</h3>` + D.CATS.map((c) => { const id = o.ids[c.id], st = o.bench.includes(id) ? ['ok', 'stolda'] : o.got.includes(id) ? ['ok', 'qo‘lda'] : S.stock[id] > 0 ? ['', 'omborda'] : S.pending.includes(id) ? ['w', 'yo‘lda'] : S.arrived.includes(id) ? ['w', 'eshikda'] : ['no', 'tugagan']; return `<div class="${st[0]}"><b>${byId(id).name}</b><span>${st[1]}</span></div>`; }).join('');
+}
+const control = (on) => { Pl.setOn(on); quest(); };
+
+// ---------- suhbat ----------
+function dialog(name, lines, who) {
+  return new Promise((res) => {
+    let i = 0, tm; const end = () => { clearTimeout(tm); if (who) { who.talking = false; who.play('idle', 0.4); } }, show = () => { if (i >= lines.length) { end(); $('dlg').hidden = true; removeEventListener('keydown', k); return res(); } $('dlgn').textContent = name; $('dlgt').innerHTML = lines[i++]; if (who) { who.talking = true; who.play('talk', 0.35); sfx.speak(who.f); clearTimeout(tm); tm = setTimeout(() => { who.talking = false; }, 700 + lines[i - 1].length * 42); } }, k = (e) => { if ((e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') && !e.repeat) { e.preventDefault(); show(); } };
+    $('dlgb').onclick = (e) => { unlock(); e.currentTarget.blur(); show(); }; $('dlg').hidden = false; addEventListener('keydown', k); show();
+  });
+}
+function dialogCam() { P.who.at(Sh.SELL.x, Sh.SELL.z, 0); P.who.root.visible = true; P.who.lookAt = cust; const m = W.camera.aspect < 0.95; W.setCam(m ? V(-2.55, 1.72, -0.55) : V(-2.72, 1.7, -0.72), m ? V(-2.25, 0.75, 2.05) : V(-2.72, 1.38, 2.05), m ? 58 : 38); }
+
+// ---------- buyurtma varag'i ----------
+const pips = (n) => `<i class="pips" aria-label="kuchi ${n}/5">${'●'.repeat(n)}<s>${'●'.repeat(5 - n)}</s></i>`;
+const info = (c, p) => ({ cpu: () => `${pips(p.tier)} ${p.socket} · ${p.watt} W`, mobo: () => `${p.socket} · ${p.ram}`, cooler: () => `${p.cool} W gacha sovutadi`, paste: () => (p.temp ? `−${p.temp} °C` : 'standart'), ram: () => p.type, ssd: () => 'M.2', gpu: () => `${pips(p.tier)} ${p.watt} W`, psu: () => `${p.watt} W`, case: () => (p.rgb ? 'RGB yoritish' : 'yoritishsiz') }[c]());
+function ticket() {
+  const o = S.order, el = $('ticket'); el.hidden = phase !== 'ticket'; if (el.hidden) return;
+  const b = D.resolve(o.ids), w = D.wishes(o.c.need, b), bad = D.conflicts(b), c = D.cost(b), total = D.withMarkup(c), full = D.CATS.every((x) => o.ids[x.id]), sc = $('list')?.scrollTop || 0; let rows = '';
+  for (const x of D.CATS) {
+    const p = b[x.id], is = open === x.id; rows += `<div class="row${is ? ' open' : ''}"><button class="cat" data-cat="${x.id}" aria-expanded="${is}"><span>${x.name}</span><b>${p ? p.name : 'Tanlang'}</b><em>${p ? usd(p.price) : ''}</em></button>`;
+    if (is) rows += '<div class="opts">' + D.PARTS[x.id].map((q) => `<button data-pick="${q.id}" class="${o.ids[x.id] === q.id ? 'on' : ''}"><b>${q.name}</b><em>${usd(q.price)}</em><small>${info(x.id, q)}</small><u class="${S.stock[q.id] ? 'in' : 'out'}">${S.stock[q.id] ? S.stock[q.id] + ' dona' : 'zakaz'}</u></button>`).join('') + '</div>'; rows += '</div>';
+  }
+  const over = total > o.c.budget, why = bad[0] || (!full ? 'Barcha 9 ta detalni tanlang' : !w.every((q) => q.ok) ? 'Mijoz talabi hali bajarilmadi' : over ? `Budjetdan ${usd(total - o.c.budget)} oshib ketdi` : '');
+  el.innerHTML = `<header><h2>${o.c.n}</h2><span>${o.c.title}</span></header><ul class="wish">${w.map((q) => `<li class="${q.ok ? 'ok' : ''}">${q.t}${q.x && !q.ok ? ` <small>(${q.x})</small>` : ''}</li>`).join('')}</ul><div id="list">${rows}</div>
+    <dl><dt>Detallar</dt><dd>${usd(c)}</dd><dt>Ustama 10%</dt><dd>${usd(total - c)}</dd><dt class="big">Jami</dt><dd class="big${over ? ' over' : ''}">${usd(total)}</dd><dt>Mijoz budjeti</dt><dd>${usd(o.c.budget)}</dd></dl>${why ? `<p class="warn">${why}</p>` : '<p class="fine">Hammasi mos. Pulni oldindan oling.</p>'}<div class="acts"><button class="cta" data-act="pay" ${why ? 'disabled' : ''}>Oldindan to‘lov olish · ${usd(total)}</button><button class="ghost" data-act="skip">Boshqa mijoz</button></div>`;
+  $('list').scrollTop = sc;
+}
+$('ticket').addEventListener('click', (e) => {
+  const t = e.target.closest('button'); if (!t || t.disabled) return; unlock();
+  if (t.dataset.cat) { open = open === t.dataset.cat ? '' : t.dataset.cat; sfx.tap(); ticket(); } else if (t.dataset.pick) { S.order.ids[open] = t.dataset.pick; const nx = D.CATS.find((c) => !S.order.ids[c.id]); open = nx ? nx.id : ''; sfx.pick(); save(); ticket(); if (open) $('ticket').querySelector('.row.open')?.scrollIntoView({ block: 'nearest' }); } else ({ pay, skip })[t.dataset.act]?.();
+});
+
+// ---------- mijoz ----------
+const OUT = [V(-0.2, 0, 2.7), V(1.8, 0, 3.5), V(1.8, 0, 5.6), V(-7, 0, 6.4)], WAIT = [V(-0.2, 0, 2.7), V(2.9, 0, 2.7), V(4.4, 0, 1.2)];
+async function enter(c, cine) {
+  cust?.remove(); cust = await Person.make(c.m); cust.at(5, 6.3, -Math.PI / 2); cust.stepVol = 0.25; cust.lookAt = null; phase = 'walkin'; quest();
+  setTimeout(() => { Sh.setDoor(true); sfx.door(); }, 1700); setTimeout(() => Sh.setDoor(false), 5200);
+  const w = cust.path([V(1.8, 0, 5.7), V(1.8, 0, 3.5), V(-0.4, 0, 2.6), Sh.CUST]);
+  if (cine) { control(false); await Cine.play([{ a: [V(3.3, 0.55, 7.6), V(2.6, 1.15, 5.6)], b: [V(2.9, 0.8, 7.2), V(1.7, 1.2, 4.6)], d: 2.9, fov: 38, t: `${c.n}: ${c.title}` }, { a: [V(-0.5, 1.5, 0.35), V(1.4, 1.35, 3.6)], b: [V(-0.9, 1.52, 0.2), V(-1.1, 1.35, 2.4)], d: 3.1, fov: 36 }]); control(true); }
+  await w; await cust.face(Sh.SELL.x, Sh.SELL.z); cust.lookAt = P.who; phase = 'talk'; quest();
+}
+async function next() {
+  hands = []; if (!S.order) { S.order = { c: D.makeCustomer(S.met, S.lv, S.last), ids: {}, paid: false, got: [], bench: [] }; S.last = S.order.c.title; S.met++; open = 'cpu'; save(); }
+  const o = S.order; Sh.drawScreen(['Yangi buyurtma kutilmoqda', `Tayyor kompyuterlar: ${S.served}`, `Daraja: ${S.lv}`]); if (!P.on) control(true); if (o.paid) return resume();
+  await W.wait(1.2); await enter(o.c, S.met <= 2 || S.met % 4 === 0);
+}
+async function resume() { const o = S.order; o.bench.push(...o.got); o.got = []; phase = 'gather'; cust?.remove(); cust = await Person.make(o.c.m); cust.at(4.4, 1.2, Math.PI / 2); benchBoxes(); quest(); }
+async function talk() {
+  const o = S.order; phase = 'busy'; control(false); await Cine.fade(1, 0.2); dialogCam(); $('fade').style.opacity = 0;
+  if (o.lesson) return lessonTalk(); await dialog(o.c.n, [o.c.quote, `Budjetim ${usd(o.c.budget)}. Pulni oldindan to‘layman.`], cust); phase = 'ticket'; ticket();
+}
+async function skip() { phase = 'busy'; ticket(); S.order = null; save(); P.who.lookAt = null; control(true); phase = 'walkin'; const c = cust; c.lookAt = null; setTimeout(() => { Sh.setDoor(true); sfx.door(); }, 2300); await c.path(OUT); Sh.setDoor(false); next(); }
+async function pay() {
+  const o = S.order, total = D.withMarkup(D.cost(D.resolve(o.ids))); o.paid = true; o.total = total; S.cash += total; phase = 'busy'; ticket(); sfx.cash(); toast(`${o.c.n} ${usd(total)} oldindan to‘ladi`); save(); hud();
+  await dialog(o.c.n, ['Mana pul. Sizga ishonaman, kutib turaman!'], cust); P.who.lookAt = null; cust.lookAt = null; phase = 'gather'; P.yaw = Math.PI * 0.9; control(true); const c = cust; await c.path(WAIT); if (c === cust) c.face(6, 1);
+}
+
+// ---------- majburiy dars ----------
+async function lessonTalk() {
+  await dialog('Usta Anvar', ['Assalomu alaykum, shogird! Bu do‘kon endi sizniki. Bugun birinchi kompyuterni birga yig‘amiz.', 'Tartib shunday: mijoz <b>oldindan</b> to‘laydi, narxga <b>10% ustama</b> qo‘shasiz, detalni ombordan o‘zingiz olib kelasiz va qo‘lda yig‘asiz.', 'Avval orqamizdagi <b>ombor kompyuterini</b> ko‘ring. Unda har bir detal haqida ma’lumot va qoldiq bor.'], cust);
+  P.who.lookAt = null; phase = 'pc'; P.yaw = Math.PI * 0.8; control(true);
+}
+
+// ---------- ombor kompyuteri ----------
+let tab = 'stock', cat = 'cpu', shopOpen = false, sel = null;
+function openPC() { shopOpen = true; tab = S.order?.paid && missing().length ? 'order' : 'stock'; sfx.tap(); Pl.setOn(false); quest(); P.who.face(Sh.PCDESK.x, 1.2); P.who.play('type', 0.35); $('pcui').hidden = false; pcui(); }
+function closePC() { if (!shopOpen) return; shopOpen = false; $('pcui').hidden = true; P.who.play('idle'); if (phase === 'pc') { phase = 'gather'; toast('Endi ombordan detallarni olib keling'); } control(true); }
+function pcui() {
+  if (!shopOpen) return; const spare = S.cash - locked(), tot = allParts.reduce((s, p) => s + (S.stock[p.id] || 0), 0), val = allParts.reduce((s, p) => s + (S.stock[p.id] || 0) * p.price, 0), miss = missing(), sc = $('pcbody')?.scrollTop || 0; let h = '';
+  if (tab === 'stock') {
+    const list = D.PARTS[cat]; if (!list.some((p) => p.id === sel)) sel = list[0].id; const p = list.find((x) => x.id === sel), n = S.stock[sel] || 0, wt = S.pending.filter((x) => x === sel).length + S.arrived.filter((x) => x === sel).length;
+    h = `<nav class="cats">${D.CATS.map((c) => { const k = D.PARTS[c.id].reduce((s, x) => s + (S.stock[x.id] || 0), 0); return `<button data-c="${c.id}" class="${c.id === cat ? 'on' : ''}">${c.name}<u class="${k < 2 ? 'out' : 'in'}">${k}</u></button>`; }).join('')}</nav><div class="plist">${list.map((x) => `<button data-s="${x.id}" class="${x.id === sel ? 'on' : ''}"><b>${x.name}</b><u class="${S.stock[x.id] ? 'in' : 'out'}">${S.stock[x.id] ? S.stock[x.id] + ' dona' : 'tugagan'}</u></button>`).join('')}</div>
+    <div class="pinfo"><h3>${p.name}</h3><p class="spec">${info(cat, p)}</p><p>${D.ABOUT[cat]}</p>${cat === 'gpu' ? `<table><tr><th>O‘yin</th><th>Taxminiy FPS</th></tr>${Object.values(D.GAMES).map((g) => `<tr><td>${g.n}</td><td>${g.g[p.tier - 1]}</td></tr>`).join('')}</table>` : ''}<dl><dt>Omborda</dt><dd>${n} dona${wt ? ` (+${wt} yo‘lda)` : ''}</dd><dt>Olish narxi</dt><dd>${usd(p.price)}</dd><dt>Sotish narxi (+10%)</dt><dd>${usd(p.price * 1.1)}</dd></dl><button class="cta" data-buy="${sel}" ${p.price > spare ? 'disabled' : ''}>Zakaz qilish · ${usd(p.price)}</button></div>`;
+  } else if (tab === 'order') {
+    const o = S.order; h = !o?.paid ? '<p class="empty">Hozir to‘langan buyurtma yo‘q.</p>' : `<div class="wide"><h3>${o.c.n}: ${o.c.title}</h3><table>${D.CATS.map((c) => { const id = o.ids[c.id], m = miss.includes(id); return `<tr><td>${c.name}</td><td><b>${byId(id).name}</b></td><td class="${m ? 'out' : 'in'}">${taken(id) ? 'olingan' : S.stock[id] > 0 ? `omborda ${S.stock[id]}` : m ? 'tugagan' : 'yo‘lda'}</td></tr>`; }).join('')}</table>${miss.length ? `<p>Mijoz puli kassada. Yetishmagan ${miss.length} ta detalni zakaz qiling.</p><button class="cta" data-all="1">Hammasini zakaz qilish · ${usd(sum(miss))}</button>` : '<p class="fine">Hamma detal bor. Javonlardan olib keling.</p>'}</div>`;
+  } else h = `<div class="wide"><div class="cards"><p><b>${usd(S.cash)}</b>kassa</p><p><b>${usd(S.profit)}</b>sof foyda</p><p><b>${tot}</b>ombordagi detal</p><p><b>${usd(val)}</b>ombor qiymati</p></div><h3>Oxirgi buyurtmalar</h3>${S.log.length ? `<table><tr><th>Mijoz</th><th>Maqsad</th><th>Summa</th><th>Foyda</th><th>Baho</th></tr>${S.log.slice(-8).reverse().map((l) => `<tr><td>${l.n}</td><td>${l.t}</td><td>${usd(l.s)}</td><td>${usd(l.f)}</td><td>${l.r} ★</td></tr>`).join('')}</table>` : '<p>Hali buyurtma topshirilmagan.</p>'}</div>`;
+  $('pcui').innerHTML = `<div class="os"><header><b>Usta Ombor</b>${[['stock', 'Ombor'], ['order', `Buyurtma${miss.length ? ` (${miss.length})` : ''}`], ['stat', 'Hisobot']].map(([k, n]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${n}</button>`).join('')}<span>Kassa ${usd(S.cash)}</span><button data-x="1" class="x">Yopish</button></header><div id="pcbody" class="t-${tab}">${h}</div></div>`; $('pcbody').scrollTop = sc;
+}
+$('pcui').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; unlock(); sfx.tap(); const d = b.dataset; if (d.x) closePC(); else if (d.t) { tab = d.t; pcui(); } else if (d.c) { cat = d.c; pcui(); } else if (d.s) { sel = d.s; pcui(); } else if (d.buy) buy([d.buy]); else if (d.all) buy(missing()); });
+
+// ---------- yetkazib berish ----------
+let parcel = null, vanJob = Promise.resolve();
+function buy(ids) {
+  const c = sum(ids); if (!ids.length || c > S.cash) return toast('Kassada pul yetmaydi', true); S.cash -= c; S.pending.push(...ids); save(); hud(); pcui(); quest(); sfx.cash(); toast(`Zakaz berildi: ${ids.length} ta detal, ${usd(c)}`);
+  vanJob = vanJob.then(async () => { await W.wait(1.2); sfx.engine(); await Sh.driveVan(true); sfx.truck(); await W.wait(0.9); if (!parcel) { parcel = Sh.parcel(); W.env.add(parcel); } parcel.position.copy(Sh.PARCEL).setY(1.4); W.moveTo(parcel, Sh.PARCEL, 0.5, W.ease.bounce).then(sfx.thud); for (const id of ids) { S.pending.splice(S.pending.indexOf(id), 1); S.arrived.push(id); } save(); quest(); pcui(); toast('Furgon keldi: qutilar eshik yonida'); sfx.engine(); await Sh.driveVan(false); });
+}
+async function receive() { if (!parcel) return; const g = parcel; parcel = null; for (const id of S.arrived) S.stock[id] = (S.stock[id] || 0) + 1; const n = S.arrived.length; S.arrived = []; save(); P.on = false; await P.who.once('take', 1.1); P.on = true; sfx.pick(); W.dispose(g); Sh.updateShelf(S.stock); hud(); quest(); toast(`${n} ta detal javonlarga joylandi`); }
+
+// ---------- ombordan olish ----------
+let rack = null;
+const handG = new THREE.Group();
+function drawHands() { handG.clear(); S.order?.got.forEach((id, i) => { const b = Sh.partBox(byId(id).cat); b.position.set((i % 2 ? 1 : -1) * 0.112, 0.1 + Math.floor(i / 2) * 0.202, 0); if (i % 2 === 0 && i === S.order.got.length - 1) b.position.x = 0; b.rotation.y = Math.sin(i * 5) * 0.05; handG.add(b); }); const w = P.who; w.hold = S.order?.got.length > 0; w.holdW = 0.2; w.holdY = 0.98; w.holdZ = 0.36; if (handG.parent !== w.g) w.g.add(handG); handG.position.set(0, 0.95, 0.42); }
+const benchG = new THREE.Group(); W.env.add(benchG);
+function benchBoxes() { benchG.clear(); S.order?.bench.forEach((id, i) => { const b = Sh.partBox(byId(id).cat); b.position.set(3.75 + (i % 3) * 0.25, W.WP.y + 0.1 + Math.floor(i / 3) * 0.2, -3.5); b.rotation.y = Math.sin(i * 3) * 0.12; benchG.add(b); }); }
+function openRack(r) { rack = r; Pl.setOn(false); quest(); P.who.root.visible = true; P.who.at(r.stand.x, r.stand.z, P.who.g.rotation.y); P.who.face(r.pos.x, r.pos.z); W.camera.fov = 52; const m = W.camera.aspect < 0.95; W.view(V(r.pos.x + (m ? 0 : 0.75), m ? 0.75 : 1.2, -4), V(m ? 0.25 : 0.45, m ? 0.3 : 0.18, 1), m ? 2.1 : 2.75, 0.5); P.yaw = 0.25; P.pitch = 0.2; sfx.tap(); rackUI(); }
+function rackUI() {
+  if (!rack) return; const o = S.order, need = left(), full = o?.paid && o.got.length >= CAP;
+  modal(`<h2>Javon</h2>${o?.paid ? `<p>Qo‘lda ${o.got.length}/${CAP} quti.${full ? ' Joy qolmadi, stolga olib boring.' : ''}</p>` : '<p>Hozircha buyurtma yo‘q, qoldiqni ko‘rishingiz mumkin.</p>'}<div class="body stock">${rack.cats.map((c) => `<h3>${c.name}</h3>` + D.PARTS[c.id].map((p) => { const nd = need.includes(p.id) && !free(); return `<div class="${nd ? 'need' : ''}"><b>${p.name}</b><u class="${S.stock[p.id] ? 'in' : 'out'}">${S.stock[p.id] || 0} dona</u><button data-take="${p.id}" class="${nd ? 'hot' : ''}" ${!S.stock[p.id] || !o?.paid || full ? 'disabled' : ''}>Olish</button></div>`; }).join('')).join('')}</div>`, [{ t: 'Yopish', fn: closeRack }]); $('modal').className = 'side';
+}
+function closeRack() { if (!rack) return; rack = null; close(); control(true); }
+async function take(id) {
+  const o = S.order; if (!left().includes(id)) { sfx.error(); return toast(o.ids[byId(id).cat] === id ? 'Bu detal allaqachon olingan' : 'Bu detal buyurtmada yo‘q', true); }
+  S.stock[id]--; o.got.push(id); save(); sfx.pick(); P.who.play('take', 0.2, true); setTimeout(() => { if (P.who.name === 'take') P.who.play('idle', 0.3); }, 900); drawHands(); Sh.updateShelf(S.stock); hud(); toast(`${byId(id).name} olindi`);
+  if (o.got.length >= CAP || !rack.cats.some((c) => left().includes(o.ids[c.id]) && S.stock[o.ids[c.id]] > 0)) closeRack(); else rackUI();
+}
+async function drop() { const o = S.order; P.on = false; P.who.face(3.2, -4); await W.wait(0.3); o.bench.push(...o.got); o.got = []; save(); drawHands(); benchBoxes(); sfx.place(); await W.wait(0.25); P.on = true; quest(); }
+
+P.items = [
+  { pos: Sh.SELL, r: 0.95, when: () => phase === 'talk', label: () => 'Gaplashish', act: talk }, { pos: Sh.PCDESK, r: 0.95, when: () => !/talk|load/.test(phase), label: () => 'Ombor kompyuteri', act: openPC },
+  ...Sh.RACKS.map((r) => ({ pos: r.stand, r: 0.95, when: () => phase !== 'pc' || S.lesson, label: () => 'Javondan olish', act: () => openRack(r) })),
+  { pos: Sh.BENCH, r: 1.35, when: () => phase === 'gather' && (S.order.got.length || S.order.bench.length === 9), label: () => (S.order.got.length ? 'Stolga qo‘yish' : 'Yig‘ishni boshlash'), act: () => (S.order.got.length ? drop() : build()) },
+  { pos: Sh.PARCEL, r: 1.3, when: () => !!parcel, label: () => 'Qutilarni olish', act: receive },
+];
+
+// ---------- yig'ish ----------
+const job = {
+  step(i, n) { $('steps').innerHTML = Array.from({ length: 10 }, (_, k) => `<li class="${k < i ? 'done' : k === i ? 'now' : ''}"></li>`).join(''); $('stepname').textContent = `${i + 1}/10 · ${n}`; },
+  say(t) { $('say').innerHTML = t; $('say').hidden = !t; }, why(t) { $('why').innerHTML = t ? `<b>Nega?</b> ${t}` : ''; $('why').hidden = !t; },
+  buttons(l) { const h = $('btns'); h.innerHTML = ''; h.className = l.length > 3 ? 'many' : ''; l.forEach((b) => { const e = document.createElement('button'); e.textContent = b.t; if (b.main) e.className = 'cta'; e.onclick = () => { b.fn(); e.blur(); }; h.append(e); }); },
+  meter(k, t, c = '') { $('meter').hidden = k == null; if (k == null) return; $('bar').style.transform = `scaleX(${Math.min(1, k)})`; $('meter').className = c; $('mt').textContent = t; },
+  mistake(t, n) { toast(t, true); $('errs').textContent = `Xato: ${n}`; $('job').animate?.([{ translate: '-7px 0' }, { translate: '7px 0' }, { translate: '0 0' }], { duration: 180 }); }, boot() { $('job').hidden = true; },
+};
+// Yoqilgandan keyingi kino: RGB detallar yaqindan
+const showOff = () => Cine.play([
+  { a: [V(1.3, 5.6, 2.7), V(-0.6, 5, 0.2)], b: [V(-0.1, 5.3, 2.5), V(-0.8, 5, 0.2)], d: 3, fov: 34, t: 'Kuler aylandi, tizim uyg‘ondi', shake: 0.01 },
+  { a: [V(-2.8, 3, 2.4), V(-1.2, 3.8, 0.2)], b: [V(0.7, 3.3, 2.7), V(-0.4, 3.8, 0.2)], d: 3, fov: 34, t: 'Videokarta to‘liq kuchda', shake: 0.01 },
+  { a: [V(4.6, 3.6, 7.2), V(-1.2, 3.8, -0.4)], b: [V(-0.6, 4.6, 9.6), V(-1.9, 3.9, -0.4)], d: 4.4, fov: 40, t: 'O‘yin sinovi', shake: 0.01 }]);
+async function build() {
+  const o = S.order; phase = 'build'; control(false); Cine.play([{ a: [V(1.6, 1.75, -1.5), V(3.1, 1.1, -3.6)], b: [V(2.5, 1.65, -2.5), V(3.2, 1, -3.7)], d: 1.5, fov: 40 }], { keep: true, skippable: false }); P.who.at(3.75, -2.75, Math.PI); P.who.root.visible = true; P.who.play('work', 0.2); await W.wait(1.2); await Cine.fade(1); Cine.bars(false);
+  W.camera.fov = 40; W.setMacro(true); benchG.visible = false; document.body.classList.add('build'); $('job').hidden = false; $('errs').textContent = 'Xato: 0'; job.buttons([]); job.meter(null); job.why(''); setTimeout(() => Cine.fade(0), 150);
+  const games = D.testGames(o.c.need), r = await A.assemble(D.resolve(o.ids), job, { hints: !free(), why: S.lv <= 2, games, show: showOff }); $('job').hidden = true; W.camera.fov = 40; W.camera.updateProjectionMatrix(); W.finalView(1.2); finish(r);
+}
+function finish(r) {
+  const o = S.order, c = D.cost(D.resolve(o.ids)), mark = o.lesson ? 0 : o.total - c, stars = Math.max(1, 5 - Math.ceil(r.errors / 2) - (r.temp > 82 ? 1 : 0)), tip = stars === 5 && !o.lesson ? Math.round(o.total * 0.02) : 0, xp = o.lesson ? D.xpNeed(1) : D.xpFor(stars, o.total);
+  o.done = true; S.cash += tip; S.profit += mark + tip; if (!o.lesson) { S.served++; S.stars.push(stars); S.log.push({ n: o.c.n, t: o.c.title, s: o.total, f: mark + tip, r: stars }); if (S.log.length > 30) S.log.shift(); }
+  const up = []; S.xp += xp; while (S.xp >= D.xpNeed(S.lv)) { S.xp -= D.xpNeed(S.lv); S.lv++; up.push(S.lv); } if (o.lesson) S.lesson = true; const nm = o.c.n; S.order = null; save(); hud(); sfx.win(); W.burst(V(0, 5.6, 0.8), { n: 120, up: 8 });
+  const money = o.lesson ? '<p>Birinchi kompyuteringiz tayyor. Bu o‘quv ishi edi, endi haqiqiy mijozlar keladi.</p>' : `<dl><dt>Mijoz to‘ladi</dt><dd>${usd(o.total)}</dd><dt>Detallar narxi</dt><dd>−${usd(c)}</dd><dt>Ustama 10%</dt><dd>${usd(mark)}</dd>${tip ? `<dt>Choychaqa</dt><dd>${usd(tip)}</dd>` : ''}<dt class="big">Sof foyda</dt><dd class="big">${usd(mark + tip)}</dd></dl>`;
+  modal(`<h2>${stars === 5 ? 'Mukammal ish!' : stars >= 4 ? 'Zo‘r yig‘ildi!' : 'Kompyuter tayyor'}</h2><p class="stars" aria-label="${stars} yulduz">${'★'.repeat(stars)}<s>${'★'.repeat(5 - stars)}</s></p>${money}<p>${r.fps.map(([n, f]) => `${n}: <b>${f} FPS</b>`).join(' · ')}<br>${r.temp} °C · xatolar: ${r.errors} · vaqt: ${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, '0')} · tajriba +${xp}</p>`, [{ t: `${nm}${/k$/.test(nm) ? 'ka' : 'ga'} topshirish`, main: true, fn: async () => { close(); for (const l of up) await levelUp(l); handover(o); } }], true);
+}
+const levelUp = (l) => new Promise((res) => { sfx.level(); modal(`<div class="lvup"><span>Yangi daraja</span><b>${l}</b><h2>${title()}</h2><p>${D.UNLOCK[l] || 'Mijozlar sizga ko‘proq ishonadi, budjetlar kattalashdi.'}</p></div>`, [{ t: 'Davom etish', main: true, fn: () => { close(); res(); } }], true); });
+async function handover(o) {
+  await Cine.fade(1); const pc = A.getPC(), k = 1 / W.F; A.powerOff(true); W.setMacro(false); document.body.classList.remove('build'); benchG.clear(); benchG.visible = true; pc.scale.setScalar(k); pc.position.set(-2.1, 0.99 + 2.15 * k, 1.08);
+  const w = P.who; w.hold = false; w.holdK = 0; handG.clear(); w.at(Sh.SELL.x, Sh.SELL.z, 0); w.root.visible = true; w.play('idle', 0); cust.at(Sh.CUST.x, Sh.CUST.z, Math.PI); cust.play('idle', 0); w.lookAt = cust; cust.lookAt = V(-2.1, 1.15, 1.1); setTimeout(() => Cine.fade(0), 120);
+  const T = o.lesson ? ['Ofarin, shogird! Qo‘lingiz ishga yotadi.', 'Endi do‘kon sizniki. 10-darajadan keyin yo‘l-yo‘riqsiz yig‘asiz.'] : ['Voy, juda chiroyli bo‘libdi!', 'Rahmat, usta! Do‘stlarimga ham aytaman.'];
+  await Cine.play([{ a: [V(-0.1, 1.5, 2.9), V(-2.1, 1.25, 1.25)], b: [V(-0.45, 1.45, 2.45), V(-2.1, 1.28, 1.25)], d: 3, fov: 36, t: 'Buyurtma topshirildi', on: () => { w.play('talk', 0.3); w.talking = true; } }, { a: [V(-1.2, 1.55, 0.25), V(-2.1, 1.42, 2.05)], b: [V(-1.45, 1.55, 0.4), V(-2.1, 1.45, 2.05)], d: 2.9, fov: 30, t: `${o.c.n}: ${T[0]}`, on: () => { w.talking = false; w.play('idle'); cust.lookAt = w; cust.play('cheer', 0.25); cust.talking = true; sfx.speak(cust.f); } }], { keep: true });
+  cust.talking = false; cust.lookAt = null; w.lookAt = null; pc.position.set(0, 1.0 + 2.15 * k, 0.33); cust.g.add(pc); cust.hold = true; cust.holdW = 0.2; cust.holdY = 1.02; cust.holdZ = 0.36; const c = cust; cust = null; const go = c.path(OUT); setTimeout(() => { Sh.setDoor(true); sfx.door(); }, 2100); setTimeout(() => Sh.setDoor(false), 6200); w.play('wave', 0.3, true);
+  await Cine.play([{ a: [V(-3.4, 1.7, -0.6), V(-1.2, 1.2, 2.4)], b: [V(-3.2, 1.75, -0.3), V(1.3, 1.1, 3.6)], d: 3.6, fov: 42, t: `${o.c.n}: ${T[1]}`, on: () => sfx.speak(c.f) }]); w.play('idle');
+  go.then(() => { A.clearPC(); c.remove(); }); Pl.placeAt(Sh.SELL.x, Sh.SELL.z, 0, Math.PI - 0.35); phase = 'idle'; control(true); next();
+}
+
+// ---------- oynalar ----------
+let sticky = false;
+function modal(html, btns, keep) { const m = $('modal'), sc = m.querySelector('.body')?.scrollTop || 0; sticky = !!keep; m.className = ''; m.innerHTML = `<div class="card" role="dialog" aria-modal="true">${html}<div class="acts"></div></div>`; const a = m.querySelector('.card > .acts'); btns.forEach((b) => { const e = document.createElement('button'); e.textContent = b.t; e.className = b.main ? 'cta' : 'ghost'; e.onclick = () => { unlock(); sfx.tap(); b.fn(); }; a.append(e); }); m.hidden = false; const bd = m.querySelector('.body'); if (bd) bd.scrollTop = sc; }
+function close() { $('modal').hidden = true; $('modal').innerHTML = ''; }
+$('modal').addEventListener('click', (e) => { const b = e.target.closest('[data-take]'); if (b && !b.disabled) { unlock(); take(b.dataset.take); } else if (e.target === $('modal') && !sticky) rack ? closeRack() : close(); });
+addEventListener('keydown', (e) => { if (e.code === 'Escape') { if (shopOpen) closePC(); else if (rack) closeRack(); else if (!sticky && !$('modal').hidden) close(); } else if (e.code === 'KeyE' && !e.repeat && rack && !free()) { e.preventDefault(); $('modal').querySelector('.hot:not(:disabled)')?.click(); } }, true);
+const HOW = '<ul class="how"><li><b>W A S D</b> yoki strelkalar: yurish, <b>Shift</b>: yugurish</li><li><b>Sichqonni bosib surish</b>: atrofga qarash. Polga bosilsa, personaj o‘sha yerga boradi</li><li><b>E</b>: gaplashish, detal olish, kompyuterni ochish</li><li>Yig‘ishda: detalni <b>sudrang</b>, vint ustida <b>bosib turing</b></li><li>Telefonda: chap pastdagi joystik va o‘ngdagi tugma</li></ul>';
+$('help').onclick = () => { unlock(); if (!$('modal').hidden) return; modal(`<h2>Boshqaruv</h2>${HOW}<p>Har bir kompyuter tajriba beradi. ${D.FREE_LV}-darajadan boshlab yo‘l-yo‘riqsiz, o‘zingiz yig‘asiz.</p>`, [{ t: 'Tushunarli', main: true, fn: close }, { t: 'Boshidan boshlash', fn: () => modal('<h2>Boshidan boshlaysizmi?</h2><p>Pul, daraja va yulduzlar o‘chib ketadi.</p>', [{ t: 'Ha, boshidan', main: true, fn: () => { S = fresh(); save(); location.reload(); } }, { t: 'Yo‘q', fn: close }]) }]); };
+$('mute').onclick = () => { unlock(); S.muted = !S.muted; setMuted(S.muted); save(); hud(); };
+
+// ---------- boshlanish ----------
+const intro = () => Cine.play([
+  { a: [V(5.8, 1.3, 13.5), V(0.5, 2.4, 4.5)], b: [V(1.6, 1.65, 10.4), V(-0.8, 2.3, 4.5)], d: 5, fov: 40, t: 'Toshkent. Yangi ochilgan kompyuter do‘koni.' },
+  { a: [V(-5.3, 0.9, -2.3), V(-3.6, 1.1, -4.2)], b: [V(-1, 1.7, -2.1), V(-2.6, 1.15, -4.2)], d: 4.2, fov: 36, t: 'Omborda har bir detal bor.' },
+  { a: [V(1.9, 1.25, -2.6), V(3.3, 1.05, -3.8)], b: [V(3.9, 1.5, -2.45), V(3.1, 1.1, -3.9)], d: 4, fov: 36, t: 'Shu stolda orzular yig‘iladi.' },
+  { a: [V(-1.1, 1.45, 1.75), V(-2.1, 1.5, 0.35)], b: [V(-1.5, 1.6, 1.95), V(-2.15, 1.55, 0.35)], d: 3.8, fov: 30, t: 'Va endi bu do‘kon sizniki.', on: () => P.who.at(Sh.SELL.x, Sh.SELL.z, 0.35) }]);
+async function begin() {
+  close(); if (!S.lesson) {
+    if (!S.order?.lesson) { S.order = structuredClone(D.LESSON); } for (const id of Object.values(S.order.ids)) if (!taken(id)) S.stock[id] = Math.max(1, S.stock[id] || 0); save(); Sh.updateShelf(S.stock); hud();
+    if (!S.order.got.length && !S.order.bench.length) { P.who.lookAt = null; await intro(); cust = await Person.make('mentor'); cust.at(Sh.CUST.x, Sh.CUST.z, Math.PI); cust.lookAt = P.who; Pl.placeAt(1.2, 1.9, -1.9, 1.15); phase = 'talk'; control(true); toast('Yurish: W A S D. Sariq halqaga boring'); return; }
+  }
+  Pl.placeAt(0.4, -0.6, 0.6); control(true); next();
+}
+async function boot(data) {
+  let s = data?.stock ? data : null; if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); if (!s) { const o = JSON.parse(localStorage.getItem(OLD)); if (o?.stock) s = { cash: o.cash, profit: o.profit, served: o.served, stars: o.stars, stock: o.stock, muted: o.muted }; } } catch { /* yo'q */ }
+  if (s?.stock) S = { ...fresh(), ...s }; for (const id of [...S.pending, ...S.arrived]) S.stock[id] = (S.stock[id] || 0) + 1; S.pending = []; S.arrived = []; if (S.order && !S.order.got) S.order = null;
+  setMuted(S.muted); await loadBase((k) => { $('ldb').style.transform = `scaleX(${k})`; }); P.who = await Person.make('owner'); P.who.at(Sh.SELL.x, Sh.SELL.z, 0); Sh.updateShelf(S.stock); hud(); W.setCam(V(5.2, 1.4, 11.5), V(-0.4, 2.2, 4.5), 42); W.start(); await W.wait(0.4); $('load').remove();
+  modal(`<h1>USTA PC</h1><p class="lead">Do‘koningizda yuring, ombordan detal oling va mijozlarga CS2, GTA 5 kabi o‘yinlar uchun kompyuterni o‘z qo‘lingiz bilan yig‘ing.</p>${HOW}`, [{ t: S.lesson ? 'Davom etish' : 'O‘yinni boshlash', main: true, fn: begin }], true);
+}
+if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__g = { S: () => S, A, W, D, Sh, Pl, Cine, ph: () => phase, cust: () => cust, save, quest, hud, drawHands };
