@@ -291,7 +291,8 @@ $('modal').addEventListener('click', async (e) => {
   unlock(); applySet(); sfx.tap(); save(); settings();
 });
 $('setb').onclick = () => { unlock(); hush(); if ($('modal').hidden) settings(); };
-if ('serviceWorker' in navigator && /\.github\.io$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Internetsiz rejim o'yin ochilgandan keyin yuklanadi, birinchi ochilishni sekinlashtirmaydi
+const offline = () => { if ('serviceWorker' in navigator && /\.github\.io$/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {}); };
 
 // ---------- boshlanish ----------
 const intro = () => Cine.play([
@@ -309,7 +310,7 @@ async function begin() {
 async function boot(data) {
   let s = data?.stock ? data : null; if (!s) try { s = JSON.parse(localStorage.getItem(KEY)); if (!s) { const o = JSON.parse(localStorage.getItem(OLD)); if (o?.stock) s = { cash: o.cash, profit: o.profit, served: o.served, stars: o.stars, stock: o.stock, muted: o.muted }; } } catch { /* yo'q */ }
   if (s?.stock) { S = { ...fresh(), ...s, set: { ...fresh().set, ...s.set } }; if ((s.v || 0) < 4) { S.v = 4; if (S.order && !S.order.paid && !S.order.lesson) S.order = null; for (const [id, n] of Object.entries(D.START_STOCK)) if (!(id in s.stock)) S.stock[id] = n; } } // eski saqlangan o'yin yangi katalogga o'tkaziladi for (const id of [...S.pending, ...S.arrived]) S.stock[id] = (S.stock[id] || 0) + 1; S.pending = []; S.arrived = []; if (S.order && !S.order.got) S.order = null;
-  if (S.day !== Math.floor(S.clock / 4) || !S.tasks.length) newDay(); applySet(); applyShop(); W.setQuality(S.set.q); W.setTime(S.clock); await loadBase((k) => { $('ldb').style.transform = `scaleX(${k})`; }); P.who = await Person.make('owner'); applyShop(); P.who.at(Sh.SELL.x, Sh.SELL.z, 0); Sh.updateShelf(S.stock); hud(); W.setCam(V(5.2, 1.4, 11.5), V(-0.4, 2.2, 4.5), 42); W.start(); await new Promise((r) => setTimeout(r, 400)); $('load').remove();
+  if (S.day !== Math.floor(S.clock / 4) || !S.tasks.length) newDay(); applySet(); applyShop(); W.setQuality(S.set.q); W.setTime(S.clock); await loadBase((k) => { $('ldb').style.transform = `scaleX(${k})`; }); P.who = await Person.make('owner'); applyShop(); P.who.at(Sh.SELL.x, Sh.SELL.z, 0); Sh.updateShelf(S.stock); hud(); W.setCam(V(5.2, 1.4, 11.5), V(-0.4, 2.2, 4.5), 42); W.start(); await new Promise((r) => setTimeout(r, 400)); $('load').remove(); setTimeout(offline, 4000);
   modal(`<h1>USTA PC</h1><p class="lead">Do‘koningizda yuring, ombordan detal oling va mijozlarga CS2, GTA 5 kabi o‘yinlar uchun kompyuterni o‘z qo‘lingiz bilan yig‘ing.</p>${HOW}`, [{ t: S.lesson ? 'Davom etish' : 'O‘yinni boshlash', main: true, fn: begin }], true);
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
