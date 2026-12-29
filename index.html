@@ -72,6 +72,9 @@ dl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:12px 0 4px}dt
 #why{margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line);color:#4d4a3c}#btns.many{flex-wrap:wrap}#btns.many button{flex:1 1 120px}.wish small{font-weight:500}
 #ldbar{width:240px;height:6px;border-radius:3px;background:#28474a;margin:16px auto 0;overflow:hidden}#ldb{height:100%;background:#ff9a5c;transform-origin:left;transform:scaleX(.05);transition:transform .3s}
 @media(max-width:760px){#modal.side{place-items:end center}#modal.side .body{max-height:30vh}#quest{top:126px;font-size:15px;width:92vw}#todo{top:182px;width:190px;font-size:12px;padding:8px 10px}#toast{top:182px}#pcbody.t-stock{grid-template-columns:1fr;overflow:auto;align-content:start}.cats{flex-direction:row;overflow-x:auto;border:0}.cats button{white-space:nowrap}.plist{border:0;padding-top:0}.cards{grid-template-columns:1fr 1fr}.os header b{display:none}.os header button{padding:8px 9px}.os header span{display:none}.os .x{margin-left:auto}#ticket{height:64vh}.stats .lvl{min-width:84px}}
+.tools #real{background:var(--hot);color:var(--hotink)}.tools #real:hover{background:#f07f4a}
+.real{margin-top:14px;padding:14px 0 4px;border-top:2px dashed var(--line)}.real p{margin:4px 0 0}.reallinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.reallinks a{flex:1 1 150px;text-align:center;text-decoration:none;font-weight:700;padding:12px 14px;min-height:46px;border-radius:10px;background:#e6d9ba;color:var(--ink);white-space:nowrap}.reallinks .tg{background:var(--green);color:#fff}.reallinks a:hover{filter:brightness(1.08)}.reallinks a:focus-visible{outline:3px solid #2a9d8f;outline-offset:2px}
+@media(max-width:760px){.tools button{font-size:14px;padding:0 4px;white-space:nowrap}.tools #real{flex:1.6}}
 @media(prefers-reduced-motion:reduce){.bar,#fade{transition:none}.lvup>b{animation:none}}
 </style>
 </head>
@@ -79,7 +82,7 @@ dl{display:grid;grid-template-columns:1fr auto;gap:2px 12px;margin:12px 0 4px}dt
 <div id="stage"></div>
 <div id="hud">
   <dl class="stats"><div><dt>Kassa</dt><dd id="cash"></dd></div><div><dt>Foyda</dt><dd id="profit"></dd></div><div><dt>Baho</dt><dd id="rate"></dd></div><div><dt>Tayyor</dt><dd id="served"></dd></div><div class="lvl"><dt id="rank"></dt><dd id="lv"></dd><i><b id="xp"></b></i></div></dl>
-  <div class="tools"><button id="help">Yordam</button><button id="mute"></button></div>
+  <div class="tools"><button id="real" hidden>Haqiqiy buyurtma</button><button id="help">Yordam</button><button id="mute"></button></div>
 </div>
 <div id="quest" role="status" hidden><span id="questt"></span></div>
 <aside id="todo" aria-label="Detallar ro‘yxati" hidden></aside>

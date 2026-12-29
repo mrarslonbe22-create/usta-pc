@@ -178,7 +178,7 @@ function finish(r) {
   o.done = true; S.cash += tip; S.profit += mark + tip; if (!o.lesson) { S.served++; S.stars.push(stars); S.log.push({ n: o.c.n, t: o.c.title, s: o.total, f: mark + tip, r: stars }); if (S.log.length > 30) S.log.shift(); }
   const up = []; S.xp += xp; while (S.xp >= D.xpNeed(S.lv)) { S.xp -= D.xpNeed(S.lv); S.lv++; up.push(S.lv); } if (o.lesson) S.lesson = true; const nm = o.c.n; S.order = null; save(); hud(); sfx.win(); W.burst(V(0, 5.6, 0.8), { n: 120, up: 8 });
   const money = o.lesson ? '<p>Birinchi kompyuteringiz tayyor. Bu o‘quv ishi edi, endi haqiqiy mijozlar keladi.</p>' : `<dl><dt>Mijoz to‘ladi</dt><dd>${usd(o.total)}</dd><dt>Detallar narxi</dt><dd>−${usd(c)}</dd><dt>Ustama 10%</dt><dd>${usd(mark)}</dd>${tip ? `<dt>Choychaqa</dt><dd>${usd(tip)}</dd>` : ''}<dt class="big">Sof foyda</dt><dd class="big">${usd(mark + tip)}</dd></dl>`;
-  modal(`<h2>${stars === 5 ? 'Mukammal ish!' : stars >= 4 ? 'Zo‘r yig‘ildi!' : 'Kompyuter tayyor'}</h2><p class="stars" aria-label="${stars} yulduz">${'★'.repeat(stars)}<s>${'★'.repeat(5 - stars)}</s></p>${money}<p>${r.fps.map(([n, f]) => `${n}: <b>${f} FPS</b>`).join(' · ')}<br>${r.temp} °C · xatolar: ${r.errors} · vaqt: ${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, '0')} · tajriba +${xp}</p>`, [{ t: `${nm}${/k$/.test(nm) ? 'ka' : 'ga'} topshirish`, main: true, fn: async () => { close(); for (const l of up) await levelUp(l); handover(o); } }], true);
+  modal(`<h2>${stars === 5 ? 'Mukammal ish!' : stars >= 4 ? 'Zo‘r yig‘ildi!' : 'Kompyuter tayyor'}</h2><p class="stars" aria-label="${stars} yulduz">${'★'.repeat(stars)}<s>${'★'.repeat(5 - stars)}</s></p>${money}<p>${r.fps.map(([n, f]) => `${n}: <b>${f} FPS</b>`).join(' · ')}<br>${r.temp} °C · xatolar: ${r.errors} · vaqt: ${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, '0')} · tajriba +${xp}</p>${realBox(o.ids)}`, [{ t: `${nm}${/k$/.test(nm) ? 'ka' : 'ga'} topshirish`, main: true, fn: async () => { close(); for (const l of up) await levelUp(l); handover(o); } }], true);
 }
 const levelUp = (l) => new Promise((res) => { sfx.level(); modal(`<div class="lvup"><span>Yangi daraja</span><b>${l}</b><h2>${title()}</h2><p>${D.UNLOCK[l] || 'Mijozlar sizga ko‘proq ishonadi, budjetlar kattalashdi.'}</p></div>`, [{ t: 'Davom etish', main: true, fn: () => { close(); res(); } }], true); });
 async function handover(o) {
@@ -190,6 +190,19 @@ async function handover(o) {
   await Cine.play([{ a: [V(-3.4, 1.7, -0.6), V(-1.2, 1.2, 2.4)], b: [V(-3.2, 1.75, -0.3), V(1.3, 1.1, 3.6)], d: 3.6, fov: 42, t: `${o.c.n}: ${T[1]}`, on: () => sfx.speak(c.f) }]); w.play('idle');
   go.then(() => { A.clearPC(); c.remove(); }); Pl.placeAt(Sh.SELL.x, Sh.SELL.z, 0, Math.PI - 0.35); phase = 'idle'; control(true); next();
 }
+
+// ---------- haqiqiy do'kon ----------
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const realShop = () => !!(D.SHOP.telegram || D.SHOP.phone);
+// ids berilsa, yig'ilgan kompyuter detallari Telegram xabariga tayyor yoziladi
+function realLinks(ids) {
+  const s = D.SHOP, b = ids && D.resolve(ids), msg = b ? `Assalomu alaykum! “Usta PC” o‘yinida shunday kompyuter yig‘dim:\n${D.CATS.map((c) => `${c.name}: ${b[c.id].name}`).join('\n')}\nShunga o‘xshashini buyurtma qilmoqchiman. Narxi qancha bo‘ladi?` : 'Assalomu alaykum! “Usta PC” o‘yinidan yozyapman. Kompyuter buyurtma qilmoqchiman.';
+  return `<div class="reallinks">${s.telegram ? `<a class="tg" target="_blank" rel="noopener" href="https://t.me/${encodeURIComponent(s.telegram.replace(/^@/, ''))}?text=${encodeURIComponent(msg)}">Telegramda yozish</a>` : ''}${s.phone ? `<a href="tel:${esc(s.phone.replace(/[^+\d]/g, ''))}">${esc(s.phone)}</a>` : ''}</div>`;
+}
+const realBox = (ids) => (realShop() ? `<section class="real"><b>Shu kompyuter haqiqatda ham kerakmi?</b><p>${esc(D.SHOP.name || 'Do‘konimiz')} siz uchun yig‘ib beradi. Aniq narxni do‘konda bilasiz.</p>${realLinks(ids)}</section>` : '');
+const realBtn = $('real') || document.createElement('button'); // keshdagi eski sahifada tugma bo'lmasligi mumkin
+realBtn.hidden = !realShop();
+realBtn.onclick = () => { unlock(); if (!$('modal').hidden) return; modal(`<h2>Haqiqiy kompyuter buyurtma qilish</h2><p class="lead">${esc(D.SHOP.name || 'Do‘konimiz')} kompyuterni siz uchun noldan yig‘ib beradi.</p>${D.SHOP.address ? `<p>Manzil: ${esc(D.SHOP.address)}</p>` : ''}${realLinks()}`, [{ t: 'O‘yinga qaytish', fn: close }]); };
 
 // ---------- oynalar ----------
 let sticky = false;
@@ -221,4 +234,4 @@ async function boot(data) {
   modal(`<h1>USTA PC</h1><p class="lead">Do‘koningizda yuring, ombordan detal oling va mijozlarga CS2, GTA 5 kabi o‘yinlar uchun kompyuterni o‘z qo‘lingiz bilan yig‘ing.</p>${HOW}`, [{ t: S.lesson ? 'Davom etish' : 'O‘yinni boshlash', main: true, fn: begin }], true);
 }
 if (window.claude?.hot?.ready) window.claude.hot.ready(boot); else boot(window.claude?.hot?.data);
-if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__g = { S: () => S, A, W, D, Sh, Pl, Cine, ph: () => phase, cust: () => cust, save, quest, hud, drawHands };
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.__g = { S: () => S, A, W, D, Sh, Pl, Cine, ph: () => phase, cust: () => cust, save, quest, hud, drawHands, finish };

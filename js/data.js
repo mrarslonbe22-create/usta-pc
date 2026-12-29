@@ -1,6 +1,15 @@
 // Do'kon ma'lumotlari: detallar, mijozlar, moslik qoidalari.
 // Narxlarni o'zgartirish uchun shu fayldagi "price" qiymatlarini tahrirlang.
 
+// ---------- HAQIQIY DO'KON ----------
+// Telegram yoki telefon yozilsa, o'yinda "Haqiqiy buyurtma" tugmalari chiqadi. Bo'sh bo'lsa, ko'rinmaydi.
+export const SHOP = {
+  name: '',     // do'kon nomi
+  telegram: '', // faqat username, @ belgisisiz
+  phone: '',    // xalqaro ko'rinishda, + bilan
+  address: '',  // manzil (ixtiyoriy)
+};
+
 export const MARKUP = 0.10; // har bir mijozdan 10% ustama
 
 export const CATS = [
