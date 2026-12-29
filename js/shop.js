@@ -1,12 +1,14 @@
 // Do'kon binosi va jihozlari (metrda). Devor, vitrina, javonlar, kassa, ish stoli, ko'cha.
 import * as THREE from 'three';
 import * as W from './world.js';
-import { CATS, PARTS } from './data.js';
+import { CATS, ACC, PARTS } from './data.js';
 const { M, metal, box, cyl, canvasTex, rep, env, V } = W;
 
 export const RX = 6, RZ = 4.5, H = 3.2;
 export const DOOR = V(1.8, 0, RZ), COUNTER = V(-2.6, 0, 1.1), CUST = V(-2.1, 0, 2.05), SELL = V(-2.1, 0, 0.35);
 export const RACKS = [-4.9, -3.2, -1.5].map((x, i) => ({ pos: V(x, 0, -4.16), stand: V(x, 0, -3.35), cats: CATS.slice(i * 3, i * 3 + 3) }));
+// Aksessuarlar o'ng devordagi vitrina javonida turadi
+export const ACCRACK = { pos: V(5.62, 0, 0.1), stand: V(4.75, 0, 0.1), cats: ACC, side: true }, SPOTS = [...RACKS, ACCRACK];
 export const PCDESK = V(-3.75, 0, 0.3), BENCH = V(3.2, 0, -2.75), PARCEL = V(3.7, 0, 3.2);
 // To'siqlar: [x0, z0, x1, z1]
 export const walls = [[-5.85, -4.5, -0.6, -3.88, 2.3], [1.6, -4.5, 4.8, -3.08, 1.25], [-4.35, 0.74, -0.85, 1.46, 1.05], [5.15, -2.1, 6, 2.3, 2.3], [-6, 3.1, -4.6, 4.5, 1.6]]; // oxirgisi: balandlik
@@ -102,7 +104,7 @@ export function drawShop(S) {
 
 // ---------- javonlar va ombor qutilari ----------
 export const ROWS = [1.62, 1.0, 0.38], steel = metal(0x596267, 0.42), shelfW = M(0xffffff, { map: woodTex('#b98d61', '#5d3b20', 2), roughness: 0.65, metalness: 0 });
-const CC = { cpu: 0x3a7fc4, mobo: 0x3f9b69, cooler: 0x7d909c, paste: 0xd6d0be, ram: 0x9a58b2, ssd: 0xe0ab34, gpu: 0xd9553a, psu: 0x4a525a, case: 0xc99e6c };
+const CC = { cpu: 0x3a7fc4, mobo: 0x3f9b69, cooler: 0x7d909c, paste: 0xd6d0be, ram: 0x9a58b2, ssd: 0xe0ab34, gpu: 0xd9553a, psu: 0x4a525a, case: 0xc99e6c, mon: 0x2f8f84, kb: 0xe06a35, mouse: 0x8a5fd0, head: 0xd14f7a };
 for (const r of RACKS) {
   for (const x of [-0.79, 0.79]) for (const z of [-0.21, 0.21]) env.add(box(0.035, 2.15, 0.035, steel, r.pos.x + x, 1.075, r.pos.z + z));
   ROWS.forEach((y, i) => { env.add(box(1.6, 0.03, 0.46, shelfW, r.pos.x, y - 0.015, r.pos.z)); const c = r.cats[i]; const t = canvasTex(512, 72, (g) => { g.fillStyle = '#f4ead4'; g.fillRect(0, 0, 512, 72); g.fillStyle = '#' + new THREE.Color(CC[c.id]).getHexString(); g.fillRect(0, 0, 22, 72); g.fillStyle = '#1d2a2c'; g.font = '700 42px "Golos Text", sans-serif'; g.fillText(c.name, 44, 51); }); const m = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.085), M(0xbdbdbd, { map: t, roughness: 0.8 })); m.position.set(r.pos.x, y - 0.02, r.pos.z + 0.242); env.add(m); });
@@ -110,11 +112,12 @@ for (const r of RACKS) {
 }
 const card = canvasTex(256, 256, (g) => { g.fillStyle = '#c79c68'; g.fillRect(0, 0, 256, 256); speck(g, 256, 256, 2600, ['#e4c394', '#8a6338'], 0.35); g.fillStyle = 'rgba(240,226,196,.75)'; g.fillRect(112, 0, 32, 256); });
 export const cardM = M(0xffffff, { map: card, roughness: 0.86, metalness: 0 }); const lidM = M(0xb5b5b5, { roughness: 0.75, metalness: 0 });
-const bg = new THREE.BoxGeometry(0.215, 0.2, 0.32), sg = new THREE.BoxGeometry(0.217, 0.075, 0.006), boxes = new THREE.InstancedMesh(bg, cardM, 120), tags = new THREE.InstancedMesh(sg, lidM, 120);
+const bg = new THREE.BoxGeometry(0.215, 0.2, 0.32), sg = new THREE.BoxGeometry(0.217, 0.075, 0.006), boxes = new THREE.InstancedMesh(bg, cardM, 220), tags = new THREE.InstancedMesh(sg, lidM, 220);
 boxes.castShadow = boxes.receiveShadow = true; boxes.frustumCulled = tags.frustumCulled = false; env.add(boxes, tags); tags.setColorAt(0, new THREE.Color());
 export function updateShelf(stock) {
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), one = V(1, 1, 1), c = new THREE.Color(); let n = 0;
   RACKS.forEach((r) => r.cats.forEach((cat, row) => { const k = Math.min(12, PARTS[cat.id].reduce((s, p) => s + (stock[p.id] || 0), 0)); for (let i = 0; i < k; i++) { const x = r.pos.x - 0.62 + (i % 6) * 0.247, y = ROWS[row] + 0.1 + Math.floor(i / 6) * 0.2, a = Math.sin(i * 7 + row * 3) * 0.07; q.setFromEuler(e.set(0, a, 0)); boxes.setMatrixAt(n, m.compose(V(x, y, r.pos.z), q, one)); tags.setMatrixAt(n, m.compose(V(x + Math.sin(a) * 0.162, y, r.pos.z + 0.162), q, one)); tags.setColorAt(n, c.set(CC[cat.id])); n++; } }));
+  ACC.forEach((cat, k) => { const q2 = Math.min(8, PARTS[cat.id].reduce((s, p) => s + (stock[p.id] || 0), 0)); q.setFromEuler(e.set(0, -Math.PI / 2, 0)); for (let i = 0; i < q2; i++) { const x = 5.64, y = 1.918 + Math.floor(i / 4) * 0.2, z = 0.1 - 1.5 + k - 0.37 + (i % 4) * 0.247; boxes.setMatrixAt(n, m.compose(V(x, y, z), q, one)); tags.setMatrixAt(n, m.compose(V(x - 0.162, y, z), q, one)); tags.setColorAt(n, c.set(CC[cat.id])); n++; } });
   boxes.count = tags.count = n; boxes.instanceMatrix.needsUpdate = tags.instanceMatrix.needsUpdate = tags.instanceColor.needsUpdate = true;
 }
 export function partBox(cat) { const g = new THREE.Group(), b = new THREE.Mesh(bg, cardM), s = new THREE.Mesh(sg, M(CC[cat])); b.castShadow = true; s.position.z = 0.162; g.add(b, s); return g; }
@@ -127,7 +130,7 @@ export function partBox(cat) { const g = new THREE.Group(), b = new THREE.Mesh(b
 
 // ---------- vitrina javoni, o'simlik, plakat ----------
 { const g = new THREE.Group(); g.position.set(5.62, 0, 0.1); env.add(g); for (const y of [0.5, 1.15, 1.8]) g.add(box(0.55, 0.035, 4, oak, 0, y, 0)); for (const z of [-2, 0, 2]) g.add(box(0.5, 2.2, 0.035, M(0x2b3134), 0.02, 1.1, z));
-  const col = [0x1d2126, 0xe6e8ea, 0x23364f, 0x1d2126]; [-1.5, -0.55, 0.5, 1.45].forEach((z, i) => { for (const y of [0.52, 1.17]) { const c = new THREE.Group(); c.position.set(0, y, z); c.add(box(0.36, 0.42, 0.2, M(col[(i + (y > 1 ? 1 : 0)) % 4], { metalness: 0.4 }), 0, 0.21, 0, 0.008)); const l = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.007, 8, 28), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: new THREE.Color().setHSL((i * 0.23 + y) % 1, 1, 0.5), emissiveIntensity: 1.7 })); l.position.set(-0.183, 0.3, 0); l.rotation.y = Math.PI / 2; const l2 = l.clone(); l2.position.y = 0.13; c.add(l, l2); g.add(c); } g.add(box(0.2, 0.012, 0.42, M(0x20252a), -0.05, 1.83, z, 0.004)); }); }
+  const col = [0x1d2126, 0xe6e8ea, 0x23364f, 0x1d2126]; [-1.5, -0.55, 0.5, 1.45].forEach((z, i) => { for (const y of [0.52, 1.17]) { const c = new THREE.Group(); c.position.set(0, y, z); c.add(box(0.36, 0.42, 0.2, M(col[(i + (y > 1 ? 1 : 0)) % 4], { metalness: 0.4 }), 0, 0.21, 0, 0.008)); const l = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.007, 8, 28), new THREE.MeshStandardMaterial({ color: 0x222222, emissive: new THREE.Color().setHSL((i * 0.23 + y) % 1, 1, 0.5), emissiveIntensity: 1.7 })); l.position.set(-0.183, 0.3, 0); l.rotation.y = Math.PI / 2; const l2 = l.clone(); l2.position.y = 0.13; c.add(l, l2); g.add(c); } }); ACC.forEach((c, i) => { const t = canvasTex(320, 60, (x) => { x.fillStyle = '#f4ead4'; x.fillRect(0, 0, 320, 60); x.fillStyle = '#1d2a2c'; x.font = '700 38px "Golos Text", sans-serif'; x.textAlign = 'center'; x.fillText(c.name, 160, 43); }), m = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.08), M(0xbdbdbd, { map: t, roughness: 0.8 })); m.rotation.y = -Math.PI / 2; m.position.set(-0.279, 1.8, -1.5 + i); g.add(m); }); }
 { const p = new THREE.Group(); p.position.set(-5.3, 0, 3.8); p.add(cyl(0.24, 0.18, 0.42, M(0xc4704a, { roughness: 0.8 }), 0, 0.21, 0)); const leaf = new THREE.SphereGeometry(0.2, 12, 8), lm = M(0x3d8055, { roughness: 0.75 }); for (let i = 0; i < 16; i++) { const l = new THREE.Mesh(leaf, lm); l.scale.set(0.34, 1.9, 0.08); const a = i * 2.4; l.position.set(Math.cos(a) * 0.17, 0.75 + (i % 4) * 0.13, Math.sin(a) * 0.17); l.rotation.set(Math.sin(a) * 0.55, -a, -Math.cos(a) * 0.65); l.castShadow = true; p.add(l); } env.add(p); }
 [['TERMA PASTA', 'yupqa va tekis', '#d8622f', -1.6], ['10% USTAMA', 'halol narx', '#1f7355', 0.1]].forEach(([a, b, c, z]) => { const t = canvasTex(400, 560, (g) => { g.fillStyle = '#f4ead4'; g.fillRect(0, 0, 400, 560); g.fillStyle = c; g.beginPath(); g.arc(200, 215, 128, 0, 7); g.fill(); g.fillStyle = '#f4ead4'; g.fillRect(140, 155, 120, 120); g.fillStyle = '#1d2a2c'; g.fillRect(160, 175, 80, 80); g.textAlign = 'center'; g.font = '800 41px sans-serif'; g.fillText(a, 200, 440); g.font = '500 29px sans-serif'; g.fillText(b, 200, 490); }); const m = box(0.02, 0.98, 0.7, M(0x22282b), -RX + 0.012, 1.75, z), f = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 0.92), M(0xffffff, { map: t, roughness: 0.6 })); f.rotation.y = Math.PI / 2; f.position.set(-RX + 0.026, 1.75, z); env.add(m, f); });
 
@@ -156,6 +159,12 @@ export function parcel() { const g = new THREE.Group(); for (const [x, y, z, r] 
 // ---------- do'kon yaxshilanishlari ----------
 export const coffee = new THREE.Group(); { coffee.position.set(-1.25, 0.99, 1.1); const k = M(0x1c2023, { roughness: 0.35, metalness: 0.5 }); coffee.add(box(0.26, 0.05, 0.3, k, 0, 0.025, 0, 0.01), box(0.26, 0.36, 0.14, k, 0, 0.2, -0.08, 0.015), box(0.26, 0.09, 0.28, metal(0xc0392b, 0.35), 0, 0.36, 0, 0.015), cyl(0.012, 0.012, 0.05, metal(), 0, 0.29, 0.06)); for (let i = 0; i < 3; i++) coffee.add(cyl(0.032, 0.025, 0.07, M(0xf4ead4), 0.22 + (i % 2) * 0.08, 0.035, -0.05 + i * 0.07)); coffee.visible = false; env.add(coffee); }
 export const rgbStrip = new THREE.Group(); { const m = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: 0xff0000, emissiveIntensity: 1.15 }); rgbStrip.add(box(5.2, 0.025, 0.03, m, -3.2, 2.17, -3.92), box(2.4, 0.025, 0.03, m, 3.2, 2.32, -RZ + 0.06), box(0.03, 0.025, 4, m, 5.36, 2.22, 0.1)); const l = new THREE.PointLight(0xff0000, 2.2, 4, 1.6); l.position.set(-3.2, 2.3, -3.4); rgbStrip.add(l); rgbStrip.traverse((o) => { o.castShadow = false; }); rgbStrip.visible = false; env.add(rgbStrip); W.ticks.add((dt, t) => { if (!rgbStrip.visible) return; m.emissive.setHSL((t * 0.06) % 1, 1, 0.5); l.color.copy(m.emissive); }); }
+// Yordamchi usta stoli (chap devor yonida)
+export const helperDesk = new THREE.Group(); { const g = helperDesk; g.position.set(-5.5, 0, -1.5); g.add(box(0.8, 0.05, 1.5, oak, 0, 0.9, 0, 0.008), box(0.72, 0.03, 1.3, M(0x7c5a3b, { roughness: 0.7 }), 0, 0.25, 0)); for (const x of [-0.34, 0.34]) for (const z of [-0.68, 0.68]) g.add(box(0.05, 0.88, 0.05, metal(0x3a4246, 0.5), x, 0.44, z)); g.add(box(0.5, 0.004, 0.7, M(0x2f7168, { roughness: 0.92 }), 0.05, 0.927, 0)); g.visible = false; env.add(g); }
+export const HELP = V(-4.72, 0, -1.5); let helpOn = false;
+export function setHelper(on) { helperDesk.visible = on; if (on && !helpOn) { helpOn = true; walls.push([-5.95, -2.3, -5.08, -0.7, 1.05]); } }
+const doneG = new THREE.Group(); helperDesk.add(doneG);
+export function helperBoxes(n) { doneG.clear(); for (let i = 0; i < Math.min(8, n); i++) { const b = box(0.34, 0.3, 0.34, cardM, 0, 0.42 + Math.floor(i / 4) * 0.31, -0.5 + (i % 4) * 0.36); if (i > 3) { b.position.set(0.05, 1.08, -0.52 + (i % 4) * 0.36); } doneG.add(b); } }
 export function buildCart() { const g = new THREE.Group(), s = metal(0xd8622f, 0.4), k = M(0x16191b, { roughness: 0.8 }); g.add(box(0.76, 0.03, 0.42, metal(0x3a4246, 0.5), 0, 0.2, 0, 0.008)); for (const x of [-0.34, 0.34]) { g.add(cyl(0.014, 0.014, 0.84, s, x, 0.6, -0.2, 10)); for (const z of [-0.15, 0.15]) { const w = cyl(0.06, 0.06, 0.035, k, x, 0.075, z, 16); w.rotation.z = Math.PI / 2; g.add(w); } } const h = cyl(0.016, 0.016, 0.7, k, 0, 1.01, -0.2, 10); h.rotation.z = Math.PI / 2; g.add(h); return g; }
 
 // Vazifa ko'rsatkichi: yerdagi halqa va o'q

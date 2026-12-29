@@ -13,6 +13,9 @@ export const MOBO_SCREWS = [[-1.98, -1.73], [0.98, -1.73], [-1.98, 0.83], [0.98,
 export const COOLER_SCREWS = [[-1.3, -1.45], [-0.3, -0.45], [-0.3, -1.45], [-1.3, -0.45]].map(([x, z]) => [x, 0.42, z]);
 export const PORT = { psu: [-0.78, 0.55, 1.5], atx: [1.0, 0.36, -0.55], cpu: [-1.75, 0.36, -1.45], gpu: [0.3, 1.0, 0.42] };
 
+// Videokarta uzunligiga qarab quvvat porti joyi
+export const setGpuPort = (d) => { PORT.gpu[0] = Math.min(0.3, d.len - 2.07); };
+
 const glow = (m, hue) => { m.userData.glow = hue; m.castShadow = false; return m; };
 const gmat = () => new THREE.MeshStandardMaterial({ color: 0x565e63, emissive: 0x000000, roughness: 0.35 });
 
@@ -32,6 +35,8 @@ export function buildCase(d) {
   const cr = [-1.32, 0, 1.32]; cr.forEach((z, i) => { const f = fan(0.48, 0x1b1e23, i / 3); f.rotation.z = Math.PI / 2; f.position.set(2.26, 0.62, z); if (!d.rgb) f.children[0].userData.glow = null; g.add(f); });
   if (d.rgb) { g.add(glow(box(4.5, 0.05, 0.05, gmat(), 0, 1.12, -1.98), 0.1), glow(box(4.5, 0.05, 0.05, gmat(), 0, 1.12, 1.98), 0.6)); }
   const btn = cyl(0.09, 0.09, 0.06, gmat(), 2.3, 1.2, -1.88); btn.name = 'power'; g.add(glow(btn, 0.45));
+  if (d.wood) { const t = canvasTex(256, 256, (x) => { x.fillStyle = '#9a6a3f'; x.fillRect(0, 0, 256, 256); for (let i = 0; i < 9; i++) { x.fillStyle = i % 2 ? '#8a5b33' : '#a87647'; x.fillRect(0, i * 29, 256, 26); x.fillStyle = '#3a2412'; x.fillRect(0, i * 29 + 26, 256, 3); } }); g.add(box(0.05, 1.08, 3.9, M(0xffffff, { map: t, roughness: 0.6 }), 2.525, 0.6, 0)); g.add(box(4.6, 0.03, 0.16, M(0x9a6a3f, { roughness: 0.6 }), 0, 1.215, -2.03)); }
+  if (d.pano) { const gl = new THREE.MeshPhysicalMaterial({ color: 0x8fb6bd, transparent: true, opacity: 0.25, roughness: 0.05 }), p = box(0.03, 1.0, 3.7, gl, 2.53, 0.62, 0); if (!d.wood) { p.castShadow = false; g.add(p); } g.add(glow(box(0.05, 0.05, 3.9, gmat(), 2.44, 1.15, 0), 0.33)); }
   const feet = M(0x111315); for (const x of [-1.9, 1.9]) g.add(box(0.6, 0.9, 0.1, feet, x, 0.6, 2.14));
   return g;
 }
@@ -66,7 +71,18 @@ export function buildCPU(d) {
   const s = metal(0xd2d6da, 0.35), lid = new THREE.Mesh(new THREE.BoxGeometry(LID, 0.06, LID), [s, s, M(0xffffff, { map: t, metalness: 0.55, roughness: 0.36 }), s, s, s]); lid.position.y = 0.08; lid.castShadow = true; g.add(lid);
   const tri = new THREE.Mesh(new THREE.CircleGeometry(0.06, 3), new THREE.MeshBasicMaterial({ color: 0xffd23c })); tri.rotation.x = -Math.PI / 2; tri.position.set(-0.262, 0.0535, -0.262); g.add(tri); return g;
 }
+// Suvli sovutish: nasos bloki, shlanglar va old paneldagi radiator
+function buildAIO(d) {
+  const g = new THREE.Group(), k = M(0x15171b, { roughness: 0.35, metalness: 0.4 }), L = d.rad === 360 ? 3.7 : 2.55; g.add(box(0.5, 0.06, 0.5, metal(0xc77a4a, 0.28), 0, 0.03, 0));
+  for (const [x, z] of COOLER_SCREWS.map((s) => [s[0] + 0.8, s[2] + 0.95])) { const a = box(0.62, 0.025, 0.09, metal(0x6d757c), x * 0.62, 0.03, z * 0.62); a.rotation.y = -Math.atan2(z, x); g.add(a); }
+  g.add(cyl(0.31, 0.33, 0.26, k, 0, 0.19, 0, 40)); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.022, 10, 48), gmat()); ring.rotation.x = Math.PI / 2; ring.position.y = 0.325; g.add(glow(ring, 0.52));
+  const t = canvasTex(128, 128, (x) => { x.fillStyle = d.lcd ? '#0a1a2c' : '#1b1e23'; x.fillRect(0, 0, 128, 128); x.fillStyle = d.lcd ? '#7fe3ff' : '#cfd5da'; x.textAlign = 'center'; x.font = '700 38px sans-serif'; x.fillText(d.lcd ? '36°' : 'AIO', 64, 70); if (d.lcd) { x.font = '600 17px sans-serif'; x.fillText('CPU', 64, 98); } }), top = new THREE.Mesh(new THREE.CircleGeometry(0.265, 40), d.lcd ? new THREE.MeshBasicMaterial({ map: t }) : M(0xffffff, { map: t, roughness: 0.25, metalness: 0.3 })); top.rotation.x = -Math.PI / 2; top.position.y = 0.323; g.add(top);
+  const X = 2.8, Z = 0.95, rad = box(0.2, 0.96, L, k, X, 0.22, Z, 0.02); g.add(rad); const n = Math.round(L * 15), fin = new THREE.InstancedMesh(new THREE.BoxGeometry(0.012, 0.84, 0.02), metal(0x6b747b, 0.5), n), mx = new THREE.Matrix4(); for (let i = 0; i < n; i++) fin.setMatrixAt(i, mx.setPosition(X - 0.104, 0.22, Z - L / 2 + 0.12 + (i / (n - 1)) * (L - 0.24))); g.add(fin);
+  for (const s of [-0.09, 0.09]) { const c = new THREE.CatmullRomCurve3([[0.2, 0.2, s], [0.6, 0.5, s - 0.1], [1.6, 0.66, s - 0.25], [2.45, 0.52, s * 1.6 - 0.25], [2.72, 0.42, s * 1.6 - 0.25]].map((p) => new THREE.Vector3(...p))), h = new THREE.Mesh(new THREE.TubeGeometry(c, 30, 0.055, 10), M(0x1a1c20, { roughness: 0.75 })); h.castShadow = true; g.add(h); }
+  return g;
+}
 export function buildCooler(d) {
+  if (d.rad) return buildAIO(d);
   const g = new THREE.Group(), al = metal(0xc6ccd2, 0.3), cu = metal(0xc77a4a, 0.28), w = [0.86, 0.94, 1.04][d.size], n = [6, 9, 11][d.size], h = [0.22, 0.42, 0.5][d.size];
   g.add(box(0.5, 0.06, 0.5, cu, 0, 0.03, 0)); for (const [x, z] of COOLER_SCREWS.map((s) => [s[0] + 0.8, s[2] + 0.95])) { const a = box(0.62, 0.025, 0.09, metal(0x6d757c), x * 0.62, 0.03, z * 0.62); a.rotation.y = -Math.atan2(z, x); g.add(a); }
   for (let i = 0; i < n; i++) g.add(box(w, 0.016, w * 0.92, al, 0, 0.09 + (i / n) * h, 0));

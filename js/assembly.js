@@ -222,7 +222,7 @@ const JOB = {
   },
   async paste(b, R) { W.benchView(-0.55, -0.85, 2.9); say('Bosib turib, <b>termopastani</b> protsessor yuzasiga yupqa surting.', 'Termopasta surting.'); R.pq = await paste(); },
   async cooler(b) {
-    W.benchView(0.6, -0.1, 7.4); say('<b>Kulerni</b> protsessor ustiga qo‘ying.', 'Kulerni o‘rnating.'); await place(B.buildCooler(b.cooler), B.P.cooler, { radius: 0.8 });
+    W.benchView(0.6, -0.1, 7.4); say(b.cooler.rad ? '<b>Suv nasosini</b> protsessor ustiga qo‘ying, radiator old panelga o‘zi tushadi.' : '<b>Kulerni</b> protsessor ustiga qo‘ying.', b.cooler.rad ? 'Suvli sovutishni o‘rnating.' : 'Kulerni o‘rnating.'); await place(B.buildCooler(b.cooler), B.P.cooler, { radius: 0.8, from: b.cooler.rad ? (W.portrait() ? V([-1.6, 0.05, 2.75]) : V([3.4, 0.05, 0.5])) : undefined });
     W.benchView(-0.7, -0.8, 4.2); say('Kuler bir tekis bosilishi uchun vintlarni <b>1 → 2 → 3 → 4</b> tartibida burang.', 'Vintlarni diagonal tartibda burang.'); await screws(B.COOLER_SCREWS, { ordered: true });
   },
   async ram(b) {
@@ -248,7 +248,7 @@ function choose(done) {
 
 // opt: { hints, why, games }
 export async function assemble(b, api, opt) {
-  ui = api; errors = 0; hints = opt.hints; fast = !!opt.fast; clearPC(); const t0 = performance.now(), R = { pq: 1 };
+  ui = api; errors = 0; hints = opt.hints; fast = !!opt.fast; clearPC(); B.setGpuPort(b.gpu); const t0 = performance.now(), R = { pq: 1 };
   pc = new THREE.Group(); pc.position.set(0, W.BENCH_Y + 0.02, 0); W.scene.add(pc);
   const cs = B.buildCase(b.case); cs.position.y = 5; pc.add(cs);
   Sh.drawScreen(['Yig‘ish boshlandi', b.cpu.name, b.gpu.name, b.ram.name], 'BUYURTMA');
@@ -290,6 +290,7 @@ function wires() { // yig'ilgan kompyuterdagi tayyor kabellar
   const w = {}; [['atx', 0xe5b93c], ['cpu', 0x4aa8e0], ['gpu', 0xe0563a]].forEach(([id, c], i) => { const a = V(B.PORT.psu).add(V([0, 0, (i - 1) * 0.24])), g = new THREE.Group(), t = new THREE.Mesh(cableGeo(a, V(B.PORT[id]), 0.3), W.M(c, { roughness: 0.6 })); t.castShadow = true; const p = B.buildPlug(c); p.position.copy(V(B.PORT[id])); g.add(t, p); pc.add(g); w[id] = g; }); return w;
 }
 function fullPC(b) {
+  B.setGpuPort(b.gpu);
   pc = new THREE.Group(); pc.position.set(0, W.BENCH_Y + 0.02, 0); W.scene.add(pc); const P = B.P; pc.add(B.buildCase(b.case));
   const o = { mobo: put(B.buildMobo(b.mobo), P.mobo), cpu: put(B.buildCPU(b.cpu), P.cpu), cooler: put(B.buildCooler(b.cooler), P.cooler), ram1: put(B.buildRAM(b.ram), P.ram1), ram2: put(B.buildRAM(b.ram), P.ram2), ssd: put(B.buildSSD(b.ssd), P.ssd), psu: put(B.buildPSU(b.psu), P.psu), gpu: put(B.buildGPU(b.gpu), P.gpu) };
   o.cs = B.COOLER_SCREWS.map((p) => put(B.buildScrew(), p)); o.ss = [put(B.buildScrew(), [P.ssd[0] + 0.58, 0.3, P.ssd[2]])]; o.ps = [[-2.2, 1.1, 1.1], [-2.2, 1.1, 1.9]].map((p) => put(B.buildScrew(), p)); for (const p of B.MOBO_SCREWS) put(B.buildScrew(), p);

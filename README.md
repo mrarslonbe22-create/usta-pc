@@ -14,14 +14,17 @@ Kompyuter do'koni haqidagi 3D o'yin. Mijozdan oldindan to'lov olasiz, detallarni
 
 ## Nimalar bor
 
-- CS2, GTA 5 va boshqa o'yinlar uchun yig'ish, 10% ustama, oldindan to'lov
+- 116 turdagi mahsulot: $2 lik termopastadan RTX 5090 va Threadripper'gacha
+- CS2, GTA 5 va yana 9 ta o'yin uchun yig'ish, 10% ustama, oldindan to'lov
+- Suvli sovutish, monitor, klaviatura, sichqoncha va quloqchin savdosi
 - Ta'mirlash: 6 xil nosozlikni tekshirib topish va tuzatish
-- Do'konni yaxshilash, 14 ta yutuq, kun va tun
+- Kunlik aksiyalar va vazifalar, o'yin klublari bilan shartnoma, yordamchi usta
+- Do'konni yaxshilash, 20 ta yutuq, kun va tun
 - Telefonga o'rnatish va bir marta ochilgandan keyin internetsiz o'ynash
 
 ## O'zgartirish
 
-Detallar, narxlar, 10% ustama, mijozlar va do'kon aloqasi (`SHOP`) `js/data.js` faylida. `assets/` yoki `vendor/` o'zgarsa, `sw.js` dagi `NOM` ni ham yangilang.
+Mahsulotlar, narxlar va do'kon aloqasi (`SHOP`) `js/catalog.js` faylida. Mijozlar, o'yinlar va qoidalar `js/data.js` da. `assets/` yoki `vendor/` o'zgarsa, `sw.js` dagi `NOM` ni ham yangilang.
 
 ## Kompyuterda ishga tushirish
 

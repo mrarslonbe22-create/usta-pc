@@ -1,5 +1,5 @@
 // Internetsiz ishlash uchun kesh. assets/ yoki vendor/ o'zgarsa, NOM ni yangilang.
-const NOM = 'usta-pc-3';
+const NOM = 'usta-pc-4';
 const CORE = [
   "./",
   "index.html",
@@ -7,6 +7,7 @@ const CORE = [
   "icon-192.png",
   "js/assembly.js",
   "js/audio.js",
+  "js/catalog.js",
   "js/cine.js",
   "js/data.js",
   "js/main.js",
